@@ -59,7 +59,7 @@ nav button[aria-selected="true"]{background:var(--acc);color:var(--acc-ink);bord
 .more{display:flex;flex-direction:column;gap:6px;border-top:1px dashed var(--line);padding-top:6px}
 .more[hidden]{display:none}
 main{background:var(--panel);margin:12px 16px 24px;border:1px solid var(--line);border-radius:8px;padding:12px;min-height:50vh}
-.pane[hidden],.row[hidden],.badge[hidden]{display:none}
+.pane[hidden],.row[hidden],.badge[hidden],.grp[hidden]{display:none}
 .tabs{display:block;overflow-x:hidden}
 .srow{display:flex;align-items:flex-start;margin:0 0 6px;flex-wrap:nowrap;gap:0}
 .bar{position:relative;cursor:pointer}
@@ -154,6 +154,7 @@ ul.plain{margin:4px 0 12px;padding-left:1.3em}
     <button class="btn" id="stop" type="button" data-i18n="stop" data-i18n-title="stopT"></button>
     <button class="btn" id="restart" type="button" data-i18n="restart" data-i18n-title="restartT"></button>
     <button class="btn" id="loopAll" type="button" aria-pressed="false" data-i18n="loopAll"></button>
+    <span class="grp" id="gtGrp" hidden><span class="k" data-i18n="gtMode"></span><select id="gtMode" data-i18n-aria="gtMode"></select></span>
     <span class="where" id="where"></span>
     <span class="prog"><input type="range" id="prog" min="0" max="1" step="0.01" value="0" data-i18n-aria="progress"><span class="info" id="clock"></span></span>
     <span class="grp speed"><span class="k" data-i18n="speed"></span>
@@ -265,7 +266,7 @@ LANG=I18N[PREF.lang]?PREF.lang:guessLang();
 let prefT=null;
 function savePref(){ clearTimeout(prefT); prefT=setTimeout(()=>{ try{ localStorage.setItem(PREF_KEY,JSON.stringify({
   rate:st.rate, metro:$('metro').checked, countin:$('countin').checked, master:+$('master').value,
-  capo:CAPO, mix:mixState, ofit:$('ofit').getAttribute('aria-pressed')==='true', lang:LANG, more:!$('morePanel').hidden })); }catch(e){} },200); }
+  capo:CAPO, mix:mixState, ofit:$('ofit').getAttribute('aria-pressed')==='true', lang:LANG, more:!$('morePanel').hidden, gt:GT })); }catch(e){} },200); }
 
 /* ---------------- 变调夹：改品位 = 伴奏和旋律一起移调 ---------------- */
 const KEYS=['C','#C','D','bE','E','F','#F','G','bA','A','bB','B'];
@@ -499,6 +500,23 @@ if(SECTIONS.length){
 function labelChips(){ chipEls.forEach((b,i)=>{ if(!i){ b.textContent=t('all'); return; } const s=SECTIONS[i-1];
   b.textContent=secName(s.name); b.title=t('secRange',{a:posName0(s.a),b:posName0(s.b)}); }); }
 
+/* ---------------- 单吉他／双吉他：有两个以上吉他声部时可只留一个，发声和重画谱面都只保留它 ---------------- */
+const GUITARS=PARTS.filter(p=>p.kind==='guitar'&&Object.values(BARS).some(b=>b.dv.some(e=>e.part===p.id)));
+let GT=GUITARS.length>1&&GUITARS.some(p=>p.id===PREF.gt)?PREF.gt:'';
+const gtOn=id=>!GT||id===GT||!GUITARS.some(p=>p.id===id);
+function buildGtOpts(){
+  if(GUITARS.length<2) return;
+  const s=$('gtMode'); s.innerHTML='';
+  // 选项用去掉括号说明的短名（如“吉他 I”），短名重复时用全名；全名放在提示里
+  const short=p=>p.name.replace(/（.*）|\(.*\)/,'').trim()||p.name;
+  const nm=p=>GUITARS.filter(q=>short(q)===short(p)).length>1?p.name:short(p);
+  [['',t(GUITARS.length===2?'gtAll':'gtAllN',{n:GUITARS.length}),''],...GUITARS.map(p=>[p.id,t('gtOnly',{p:nm(p)}),p.name])].forEach(([v,l,full])=>{
+    const o=document.createElement('option'); o.value=v; o.textContent=l; if(full) o.title=full; s.appendChild(o); });
+  s.value=GT;
+}
+if(GUITARS.length>1){ $('gtGrp').hidden=false;
+  $('gtMode').addEventListener('change',e=>{ GT=e.target.value; applyMix(); forceLayout(); savePref(); }); }
+
 /* ---------------- 声部混音 ---------------- */
 const mixState={}; PARTS.forEach(p=>{ const s=(PREF.mix||{})[p.id]||{};
   mixState[p.id]={mute:!!s.mute,solo:!!s.solo,vol:Number.isFinite(s.vol)?s.vol:(p.kind==='melody'?60:80)}; });
@@ -518,7 +536,7 @@ PARTS.forEach(p=>{
 function applyMix(){
   if(!ctx) return;
   const anySolo=PARTS.some(p=>mixState[p.id].solo), now=ctx.currentTime;
-  PARTS.forEach(p=>{ const m=mixState[p.id], on=!m.mute&&(!anySolo||m.solo), v=m.vol/100;
+  PARTS.forEach(p=>{ const m=mixState[p.id], on=gtOn(p.id)&&!m.mute&&(!anySolo||m.solo), v=m.vol/100;
     partBus[p.id].gain.setTargetAtTime(on?v*v*1.2:0,now,.02); });
   const mv=$('master').value/100; master.gain.setTargetAtTime(mv*mv,now,.02);
   metroBus.gain.setTargetAtTime(.8,now,.02);
@@ -604,7 +622,7 @@ function chordBox(g,x,y,key){
 function rowMetrics(bars){
   const m={chords:bars.some(b=>b.chords.some(c=>c[3]&&SHAPES[c[2]])), parts:[]};
   let y=m.chords?60:16;
-  PARTS.forEach(p=>{ if(!bars.some(b=>b.dv.some(e=>e.part===p.id))) return;
+  PARTS.forEach(p=>{ if(!gtOn(p.id)||!bars.some(b=>b.dv.some(e=>e.part===p.id))) return;
     if(p.kind==='guitar'){ m.parts.push({p,top:y+6}); y+=6+5*SP+34; }
     else { m.parts.push({p,top:y+4}); const lyp=p.id===LYP.part; y+=56+(lyp?(LYP.nv-1)*15+(hasTr()?LYP.nv*15+2:0):0); } });
   m.h=y; return m;
@@ -1092,7 +1110,7 @@ function setLang(l){
   for(const n in boxEls) boxEls[n].title=t('barClick',{n});
   $('origNote').textContent=t(origNoteKey());
   $('play').textContent=t(st.playing?'pause':'play');
-  renderHead(); buildCapoOpts(); showKey(); showRate(); buildSelOpts(); labelChips(); renderIssues(); renderLyr();
+  renderHead(); buildCapoOpts(); buildGtOpts(); showKey(); showRate(); buildSelOpts(); labelChips(); renderIssues(); renderLyr();
   $('ordMsg').textContent=''; renderOrder(); markMore();
   lyNowK=null; forceLayout(); savePref();
 }

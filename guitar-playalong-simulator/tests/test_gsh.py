@@ -316,5 +316,72 @@ class Display(unittest.TestCase):
         self.assertIn("G", payload["shapes"])
 
 
+class TwoGuitars(unittest.TestCase):
+    def score(self, g2_fret):
+        return {"format": "guitar-score", "version": 1, "meta": {"title": "t"}, "tempo": [{"bar": 1, "bpm": 60}],
+                "parts": [{"id": "g1", "kind": "guitar"}, {"id": "g2", "kind": "guitar"}], "shapes": {},
+                "bars": [{"n": 1, "time": "4/4", "voices": {
+                    "g1": [{"dur": "1", "notes": [{"s": 1, "f": 3}]}],
+                    "g2": [{"dur": "1", "notes": [{"s": 1, "f": g2_fret}]}]}}]}
+
+    def test_identical_bar_warned(self):
+        _, rep = gsh.compile_score(self.score(3))
+        self.assertIn("完全相同", "\n".join(rep.warnings))
+
+    def test_different_bar_quiet(self):
+        _, rep = gsh.compile_score(self.score(5))
+        self.assertNotIn("完全相同", "\n".join(rep.warnings))
+
+
+class Staves(unittest.TestCase):
+    """合成一张有两行、每行两组六线谱的图，略微倾斜，检验扶正与分组。"""
+    def make(self, path, tilt):
+        w, h, sp = 1200, 1400, 12
+        rows = [bytearray([255] * w) for _ in range(h)]
+        for top in (200, 360, 800, 960):
+            for k in range(6):
+                for x in range(100, 1100):
+                    y = top + k * sp + round((x - 600) * tilt)
+                    rows[y][x] = rows[y + 1][x] = 0
+            for x in (100, 400, 700, 1099):                 # 小节线
+                for y in range(top + round((x - 600) * tilt), top + 5 * sp + round((x - 600) * tilt) + 2):
+                    rows[y][x] = rows[y][x - 1] = 0
+        for top in (200, 800):                              # 每行左端竖线把两组连起来
+            for y in range(top, top + 160 + 5 * sp):
+                rows[y + round((100 - 600) * tilt)][100] = 0
+        gsh.write_png_gray(path, w, rows)
+
+    def test_two_staves_per_system(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "s.png"
+            self.make(p, 0)
+            w, h, systems = gsh.find_staves(p)
+            self.assertEqual([len(s) for s in systems], [2, 2])
+            tops = [st["top"] for s in systems for st in s]
+            for got, want in zip(tops, [200, 360, 800, 960]):
+                self.assertLessEqual(abs(got - want), 3)
+            self.assertEqual(len(systems[0][0]["barlines"]), 4)
+
+    def test_skew_estimated(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "s.png"
+            self.make(p, -0.015)                            # 右端偏高约 0.86°
+            w, h, rows = gsh.read_png_gray(p)
+            self.assertAlmostEqual(gsh.estimate_skew(w, h, rows), 0.86, delta=0.2)
+
+
+class Texts(unittest.TestCase):
+    def test_every_used_key_in_all_languages(self):
+        import re
+        html = (ROOT / "template" / "player.html").read_text(encoding="utf-8")
+        texts = json.loads((ROOT / "template" / "i18n.json").read_text(encoding="utf-8"))
+        used = set(re.findall(r'data-i18n(?:-title|-aria|-ph)?="(\w+)"', html))
+        used |= set(re.findall(r"\bt\('(\w+)'", html))
+        self.assertIn("gtOnly", used)
+        for lang, table in texts.items():
+            missing = sorted(k for k in used if k not in table)
+            self.assertEqual(missing, [], lang)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=1)

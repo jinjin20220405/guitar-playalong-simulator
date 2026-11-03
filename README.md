@@ -1,4 +1,4 @@
-# Guitar Play-along Simulator (Agent Skill) 2.1
+# Guitar Play-along Simulator (Agent Skill) 2.2
 
 **Turn a guitar score into a web page you can practise along with.**
 Give an AI agent an image or PDF of a guitar score (six-line tablature + numbered notation / jianpu). This skill walks it through transcribing the score bar by bar into project data, then a script builds a single self-contained HTML file: the accompaniment and the melody sound together while a cursor follows the beat.
@@ -6,6 +6,13 @@ Give an AI agent an image or PDF of a guitar score (six-line tablature + numbere
 [简体中文说明](README.zh-CN.md)
 
 ![A generated player](docs/player.jpg)
+
+## New in 2.2
+
+- **Single or both guitars**: when a score has two guitar parts, a "Guitars" selector appears in the main controls: both guitars, guitar I only, or guitar II only. In single mode the other guitar is silent and the redrawn score shows only the chosen one.
+- **Keeping two guitars apart while reading**: the new `staves` command finds how many TAB staves each system has and crops each one separately, so the agent reads one guitar at a time; it warns when a system has an unexpected number of staves. `check` flags bars where two guitar parts are identical, which usually means the same staff was read twice.
+- **Straightening scans**: the new `deskew` command estimates the tilt of a scanned page and rotates it level, so staff lines and crops are found accurately.
+- 49 automated tests.
 
 ## New in 2.1
 
@@ -30,7 +37,7 @@ Version 1.x showed the original image and let the page read the jianpu by itself
 
 - **Redrawn score** in the style of a printed guitar score (tablature, chord diagrams, strum arrows, jianpu, lyrics), for checking bar by bar against the original
 - **Original tab**: the original is cut into rows by bar position and re-flowed into columns so it fits one landscape screen; the current bar is highlighted and a line moves with the beat
-- Accompaniment and melody as separate parts (plucked-string synthesis, no samples), each with mute, solo and volume
+- Accompaniment and melody as separate parts (plucked-string synthesis, no samples), each with mute, solo and volume; two-guitar scores switch between one guitar and both in one click
 - **Speed** 0.5–1.5× (pitch unchanged), **metronome**, **count-in**, **capo** 0–7 (transposes everything)
 - **Range loop**, **song loop**, one-click **section loops**, a **custom play order** (e.g. ABACBCD), click any bar to jump, Space to play or pause, left/right arrows to move a bar; repeats are expanded automatically
 - **Nine interface languages**: 简体中文, 繁體中文, English, 日本語, 한국어, Español, Français, Deutsch, Português
@@ -88,7 +95,7 @@ The agent first says how it will work and what it cannot do. For a long score it
 |---|---|
 | `guitar-playalong-simulator/SKILL.md` | Instructions for the agent: principles, workflow, reporting |
 | `guitar-playalong-simulator/references/` | Data format and reading rules |
-| `guitar-playalong-simulator/scripts/gsh.py` | Validate, build, pitch cross-check, crop, shrink |
+| `guitar-playalong-simulator/scripts/gsh.py` | Validate, build, pitch cross-check, crop, shrink, straighten scans, find staves and crop each guitar separately |
 | `guitar-playalong-simulator/template/` | Player template and the nine-language text table |
 | `guitar-playalong-simulator/examples/` | A self-made test score and the player built from it (open it in a browser) |
 | `guitar-playalong-simulator/tests/` | Automated tests |

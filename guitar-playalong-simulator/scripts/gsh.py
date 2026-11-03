@@ -421,6 +421,16 @@ def compile_score(score):
                 img = None
 
         bar_events.sort(key=lambda e: (e["o"], e.get("sd", 0)))
+        # 双吉他：同一小节两把吉他写得一模一样，多半是同一行谱读了两遍
+        gparts = [pid for pid in part_kind if part_kind[pid] == "guitar"]
+        sig = {}
+        for pid in gparts:
+            items = [tuple(sorted((k, str(v)) for k, v in e.items() if k != "part")) for e in bar_disp if e["part"] == pid]
+            if items:
+                sig.setdefault(tuple(items), []).append(pid)
+        for same in sig.values():
+            if len(same) > 1:
+                rep.warn(here, f"吉他声部 {'、'.join(same)} 本小节完全相同，请回原图核对是否把同一行谱读了两遍")
         # 本小节所有可能出现的指型（含沿用的），用于显示
         shown = []
         if cur_shape is not None and (not chords or chords[0][0] > 0):
@@ -784,6 +794,251 @@ def cmd_shrink(args):
     return 0
 
 
+# ---------------------------------------------------------------- 找六线谱（多吉他谱分行裁图）
+
+def read_png_gray(path):
+    """用标准库解 8 位 PNG（灰度、RGB、带透明、调色板），返回 宽、高、每行灰度 bytes。"""
+    import struct
+    import zlib
+    data = Path(path).read_bytes()
+    if data[:8] != b"\x89PNG\r\n\x1a\n":
+        raise ScoreError(f"{path} 不是 PNG 图片；请先转成 PNG（PDF 用 pdftoppm -png）")
+    pos, idat, plte = 8, b"", None
+    w = h = bd = ct = interlace = None
+    while pos < len(data):
+        ln, = struct.unpack(">I", data[pos:pos + 4])
+        typ, body = data[pos + 4:pos + 8], data[pos + 8:pos + 8 + ln]
+        if typ == b"IHDR":
+            w, h, bd, ct, _, _, interlace = struct.unpack(">IIBBBBB", body)
+        elif typ == b"PLTE":
+            plte = body
+        elif typ == b"IDAT":
+            idat += body
+        pos += 12 + ln
+    if bd != 8 or interlace:
+        raise ScoreError(f"{path}：只支持 8 位、非隔行的 PNG（本图位深 {bd}）；可用 pdftoppm -gray -png 重新导出")
+    bpp = {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}[ct]
+    raw = zlib.decompress(idat)
+    stride, prev, rows, i = w * bpp, bytearray(w * bpp), [], 0
+    for _ in range(h):
+        f, line = raw[i], bytearray(raw[i + 1:i + 1 + stride])
+        i += 1 + stride
+        if f == 2:
+            line = bytearray((a + b) & 255 for a, b in zip(line, prev))
+        elif f in (1, 3, 4):
+            for x in range(stride):
+                a = line[x - bpp] if x >= bpp else 0
+                b = prev[x]
+                if f == 1:
+                    line[x] = (line[x] + a) & 255
+                elif f == 3:
+                    line[x] = (line[x] + (a + b) // 2) & 255
+                else:
+                    c = prev[x - bpp] if x >= bpp else 0
+                    pp = a + b - c
+                    pa, pb, pc = abs(pp - a), abs(pp - b), abs(pp - c)
+                    line[x] = (line[x] + (a if pa <= pb and pa <= pc else b if pb <= pc else c)) & 255
+        prev = line
+        if ct == 0:
+            rows.append(bytes(line))
+        elif ct == 3:
+            rows.append(bytes(plte[k * 3 + 1] for k in line))
+        else:
+            rows.append(bytes(line[1::bpp]))  # 取绿色通道作灰度
+    return w, h, rows
+
+
+def write_png_gray(path, w, rows):
+    import struct
+    import zlib
+
+    def chunk(t, b):
+        return struct.pack(">I", len(b)) + t + b + struct.pack(">I", zlib.crc32(t + b) & 0xffffffff)
+    raw = b"".join(b"\x00" + bytes(r) for r in rows)
+    Path(path).write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, len(rows), 8, 0, 0, 0, 0))
+                           + chunk(b"IDAT", zlib.compress(raw, 6)) + chunk(b"IEND", b""))
+
+
+def estimate_skew(w, h, rows, dark=160):
+    """比较左右两条竖带的横向投影，求谱线倾斜角（度）；正值表示右端偏高，需顺时针转正。"""
+    import math
+    t01 = bytes(1 if v < dark else 0 for v in range(256))
+    xa, xb, xc, xd = int(w * .12), int(w * .27), int(w * .73), int(w * .88)
+    L = [r[xa:xb].translate(t01).count(1) for r in rows]
+    R = [r[xc:xd].translate(t01).count(1) for r in rows]
+    lim = int(w * 0.04)
+    best = max(range(-lim, lim + 1), key=lambda d: sum(L[y] * R[y + d] for y in range(lim, h - lim)))
+    return -math.degrees(math.atan(best / ((xc + xd) / 2 - (xa + xb) / 2)))
+
+
+def cmd_deskew(args):
+    import tempfile
+    w, h, rows = read_png_gray(args.image)
+    ang = estimate_skew(w, h, rows)
+    if abs(ang) < args.min:
+        write_png_gray(args.output, w, rows)
+        print(f"倾斜 {ang:.2f}°，小于 {args.min}°，未旋转 → {args.output}")
+        return 0
+    with tempfile.TemporaryDirectory() as td:
+        tmp = Path(td) / "r.png"
+        _sips("-r", round(ang % 360, 3), args.image, "--out", tmp)  # sips 不接受负角度
+        w2, h2, rows2 = read_png_gray(tmp)
+    fixed = []
+    for r in rows2:                       # 旋转补出的黑角改成白色（谱面边距本是白的）
+        b = bytearray(r)
+        i = 0
+        while i < w2 and b[i] == 0:
+            b[i] = 255
+            i += 1
+        j = w2 - 1
+        while j >= i and b[j] == 0:
+            b[j] = 255
+            j -= 1
+        fixed.append(b)
+    write_png_gray(args.output, w2, fixed)
+    print(f"倾斜 {ang:.2f}°，已{'顺' if ang > 0 else '逆'}时针转正 → {args.output}（{w2}×{h2}；以后的坐标都按这张图计）")
+    return 0
+
+
+def find_staves(path, dark=160):
+    """找出图上的六线谱组（及五线谱组）、它们组成的“行”（左端有竖线相连）和各组的小节线。
+    扫描件的谱线常断续，最低一线又常被符杠盖住，所以按“细横线 + 等间距”认谱线组。"""
+    w, h, rows = read_png_gray(path)
+    t01 = bytes(1 if v < dark else 0 for v in range(256))
+    tch = bytes(49 if v < dark else 48 for v in range(256))
+    B = [int(r.translate(tch), 2) for r in rows]          # 每行一个整数，最高位是最左像素
+    raw = [r.translate(t01).count(1) for r in rows]
+    thin = [0] * h
+    for y in range(4, h - 4):
+        thin[y] = bin(B[y] & ~B[y - 4] & ~B[y + 4]).count("1")
+    peaks = [y for y in range(5, h - 5) if thin[y] > 0.06 * w and thin[y] == max(thin[y - 5:y + 6])]
+    pk = []
+    for y in peaks:                                         # 同一条线的相邻两行只留一个
+        if pk and y - pk[-1] <= 3:
+            continue
+        pk.append(y)
+
+    def near(y):
+        return any(abs(q - y) <= 3 for q in pk)
+
+    def dense(y):
+        return max(raw[max(0, y - 2):y + 3]) > 0.12 * w
+
+    staves, used = [], set()
+    for i, top in enumerate(pk):
+        if top in used:
+            continue
+        found = None
+        for nxt in pk[i + 1:i + 3]:
+            sp = nxt - top
+            if not 12 <= sp <= h / 40:
+                continue
+            for n in (6, 5):
+                ys = [round(top + k * sp) for k in range(n)]
+                hits = sum(near(y) for y in ys)
+                if hits >= n - 1 and all(near(y) or dense(y) for y in ys):
+                    found = (n, ys)
+                    break
+            if found:
+                break
+        if not found:
+            continue
+        n, ys = found
+        used.update(q for q in pk if ys[0] - 3 <= q <= ys[-1] + 3)
+        staves.append({"kind": "tab" if n == 6 else "staff", "top": ys[0], "bottom": ys[-1], "sp": (ys[-1] - ys[0]) / (n - 1)})
+
+    # 全谱六线谱线距相同：用六线谱的中位线距，把每组按 6 条线重新对齐（漏认一条线的组也能纠正）
+    tabs = sorted(st["sp"] for st in staves if st["kind"] == "tab")
+    if tabs and len(tabs) * 2 >= len(staves):
+        sp = tabs[len(tabs) // 2]
+
+        def fit(t):
+            return sum(max(thin[max(0, round(t + k * sp) - 2):round(t + k * sp) + 3] or [0]) for k in range(6))
+        for st in staves:
+            lo, hi = round(st["top"] - 1.5 * sp), round(st["top"] + 1.5 * sp)
+            t = max(range(max(4, lo), min(h - round(5 * sp) - 5, hi) + 1), key=fit)
+            st.update(kind="tab", top=t, bottom=round(t + 5 * sp), sp=sp)
+        staves.sort(key=lambda st: st["top"])
+        dedup = []
+        for st in staves:
+            if dedup and st["top"] - dedup[-1]["top"] < sp:
+                continue
+            dedup.append(st)
+        staves = dedup
+
+    def colcount(y0, y1):
+        cnt = [0] * w
+        for y in range(y0, y1 + 1):
+            v = B[y]
+            v |= (v << 1) | (v >> 1)
+            bs = bin(v)[2:].zfill(w + 1)[-w:]
+            for x, ch in enumerate(bs):
+                if ch == "1":
+                    cnt[x] += 1
+        return cnt
+
+    for st in staves:
+        top, bot = st["top"], st["bottom"]
+        cnt = colcount(top, bot)
+        below = bin(B[min(h - 1, round(bot + st["sp"] * 0.6))])[2:].zfill(w)[-w:]
+        cols = [x for x in range(w) if cnt[x] >= 0.85 * (bot - top + 1)
+                and "1" not in below[max(0, x - 1):x + 2]]
+        bl = []
+        for x in cols:
+            if bl and x - bl[-1][-1] <= 4:
+                bl[-1].append(x)
+            else:
+                bl.append([x])
+        st["barlines"] = [round(sum(g) / len(g)) for g in bl]
+    # 相邻两组之间左侧有竖线贯通，视为同一行
+    systems = []
+    for st in staves:
+        if systems:
+            a = systems[-1][-1]
+            gap = colcount(a["bottom"], st["top"])
+            need = 0.9 * (st["top"] - a["bottom"] + 1)
+            if any(c >= need for c in gap[:int(w * 0.2)]):
+                systems[-1].append(st)
+                continue
+        systems.append([st])
+    for sysm in systems:
+        for st in sysm:
+            st.pop("sp", None)
+    return w, h, systems
+
+
+def cmd_staves(args):
+    out_all = []
+    for pi, img in enumerate(args.images):
+        w, h, systems = find_staves(img)
+        out_all.append({"page": pi, "image": img, "width": w, "height": h, "systems": systems})
+        print(f"第{pi + 1}页（{img}）：{len(systems)} 行")
+        for si, sysm in enumerate(systems):
+            desc = "，".join(f"{'六线谱' if s['kind'] == 'tab' else '五线谱'} y{s['top']}–{s['bottom']}"
+                            f"（小节线 {len(s['barlines'])} 条）" for s in sysm)
+            flag = "" if not args.expect or len(sysm) == args.expect else f"　⚠ 应有 {args.expect} 组，请人工核对"
+            print(f"  第{si + 1}行：{len(sysm)} 组 — {desc}{flag}")
+        if args.crop:
+            Path(args.crop).mkdir(parents=True, exist_ok=True)
+            for si, sysm in enumerate(systems):
+                ht = sysm[0]["bottom"] - sysm[0]["top"]
+                top = (systems[si - 1][-1]["bottom"] + sysm[0]["top"]) // 2 if si else max(0, sysm[0]["top"] - round(2.2 * ht))
+                bot = (sysm[-1]["bottom"] + systems[si + 1][0]["top"]) // 2 if si + 1 < len(systems) else min(h, sysm[-1]["bottom"] + round(2.5 * ht))
+                cuts = [top] + [(a["bottom"] + b["top"]) // 2 for a, b in zip(sysm, sysm[1:])] + [bot]
+                stem = f"p{pi + 1}_r{si + 1}"
+                pieces = [("all", top, bot)] + [(f"g{k + 1}", cuts[k], cuts[k + 1]) for k in range(len(sysm))]
+                for name, y0, y1 in pieces:
+                    o = Path(args.crop) / f"{stem}_{name}.png"
+                    _sips("-c", y1 - y0, w, "--cropOffset", y0, 0, img, "--out", o)
+                    _sips("-Z", args.max, o)
+                    print(f"    {o.name}：y{y0}–{y1}")
+    if args.json:
+        Path(args.json).write_text(json.dumps(out_all, ensure_ascii=False, indent=1), encoding="utf-8")
+        print(f"坐标已写入 {args.json}")
+    bad = [1 for p in out_all for sy in p["systems"] if args.expect and len(sy) != args.expect]
+    return 1 if bad else 0
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description="吉他曲谱工程数据：校验与生成离线播放器")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -810,10 +1065,20 @@ def main(argv=None):
     sh.add_argument("image")
     sh.add_argument("-o", "--output", required=True)
     sh.add_argument("--width", type=int, default=4000)
+    dk = sub.add_parser("deskew", help="扶正倾斜的扫描页（macOS），输出灰度 PNG")
+    dk.add_argument("image")
+    dk.add_argument("-o", "--output", required=True)
+    dk.add_argument("--min", type=float, default=0.1, help="小于此角度（度）不旋转，默认 0.1")
+    sv = sub.add_parser("staves", help="找出每行的六线谱组和小节线，可按组分别裁图（多吉他谱防读串行）")
+    sv.add_argument("images", nargs="+", help="每页一张 PNG，按页序")
+    sv.add_argument("--expect", type=int, help="每行应有几组谱线（双吉他填 2）；不符时报警")
+    sv.add_argument("--crop", help="裁图输出文件夹：每行一张全图 _all，另按组各一张 _g1、_g2……")
+    sv.add_argument("--max", type=int, default=2600, help="裁图长边像素，默认 2600")
+    sv.add_argument("--json", help="把坐标写入 JSON 文件")
     args = ap.parse_args(argv)
     try:
         return {"check": cmd_check, "order": cmd_order, "build": cmd_build, "pitchcheck": cmd_pitchcheck,
-                "crop": cmd_crop, "shrink": cmd_shrink}[args.cmd](args)
+                "crop": cmd_crop, "shrink": cmd_shrink, "staves": cmd_staves, "deskew": cmd_deskew}[args.cmd](args)
     except ScoreError as e:
         print(f"错误：{e}")
         return 1
