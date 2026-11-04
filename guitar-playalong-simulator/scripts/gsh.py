@@ -900,17 +900,33 @@ def cmd_deskew(args):
     return 0
 
 
-def find_staves(path, dark=160):
+def find_staves(path, dark=None):
     """找出图上的六线谱组（及五线谱组）、它们组成的“行”（左端有竖线相连）和各组的小节线。
-    扫描件的谱线常断续，最低一线又常被符杠盖住，所以按“细横线 + 等间距”认谱线组。"""
+    扫描件的谱线常断续，最低一线又常被符杠盖住，所以按“细横线 + 等间距”认谱线组。
+    电子排版谱的谱线常是浅灰色，深色门槛取 215；黑白扫描件几乎没有中间灰度，取 160（取高了会把符杠也算进来）。成排的和弦图网格也是细横线，但沿横向断成一段段，
+    用“横向密度”（细横线像素占其左右跨度的比例）排除。"""
     w, h, rows = read_png_gray(path)
+    if dark is None:
+        tb = bytes(1 if v < 100 else 0 for v in range(256))    # 浅灰像素远多于深色像素的，是电子排版谱
+        tg = bytes(1 if 100 <= v <= 230 else 0 for v in range(256))
+        black = sum(r.translate(tb).count(1) for r in rows)
+        gray = sum(r.translate(tg).count(1) for r in rows)
+        dark = 215 if gray > black else 160
+    digital = dark > 200
     t01 = bytes(1 if v < dark else 0 for v in range(256))
     tch = bytes(49 if v < dark else 48 for v in range(256))
     B = [int(r.translate(tch), 2) for r in rows]          # 每行一个整数，最高位是最左像素
     raw = [r.translate(t01).count(1) for r in rows]
     thin = [0] * h
     for y in range(4, h - 4):
-        thin[y] = bin(B[y] & ~B[y - 4] & ~B[y + 4]).count("1")
+        v = B[y] & ~B[y - 4] & ~B[y + 4]
+        n = bin(v).count("1")
+        if n:
+            span = v.bit_length() - (v & -v).bit_length() + 1
+            if digital and n < 0.5 * span:      # 电子谱里断成一段段的（和弦图网格、文字）不算谱线；
+                                                # 扫描件的谱线常被 × 和数字打断，不用这条
+                n = 0
+        thin[y] = n
     peaks = [y for y in range(5, h - 5) if thin[y] > 0.06 * w and thin[y] == max(thin[y - 5:y + 6])]
     pk = []
     for y in peaks:                                         # 同一条线的相邻两行只留一个
@@ -949,13 +965,17 @@ def find_staves(path, dark=160):
 
     # 全谱六线谱线距相同：用六线谱的中位线距，把每组按 6 条线重新对齐（漏认一条线的组也能纠正）
     tabs = sorted(st["sp"] for st in staves if st["kind"] == "tab")
-    if tabs and len(tabs) * 2 >= len(staves):
+    if tabs:
         sp = tabs[len(tabs) // 2]
 
         def fit(t):
             return sum(max(thin[max(0, round(t + k * sp) - 2):round(t + k * sp) + 3] or [0]) for k in range(6))
         for st in staves:
-            lo, hi = round(st["top"] - 1.5 * sp), round(st["top"] + 1.5 * sp)
+            if abs(st["sp"] - sp) > 0.25 * sp:  # 线距明显不同的（真正的五线谱）不动
+                continue
+            # 电子谱线条清楚，已认全 6 条线的只微调；扫描件线条断续，一律在 ±1.5 倍线距内重找
+            r = 3 if digital and st["kind"] == "tab" else round(1.5 * sp)
+            lo, hi = st["top"] - r, st["top"] + r
             t = max(range(max(4, lo), min(h - round(5 * sp) - 5, hi) + 1), key=fit)
             st.update(kind="tab", top=t, bottom=round(t + 5 * sp), sp=sp)
         staves.sort(key=lambda st: st["top"])

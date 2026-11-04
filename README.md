@@ -12,7 +12,8 @@ Give an AI agent an image or PDF of a guitar score (six-line tablature + numbere
 - **Single or both guitars**: when a score has two guitar parts, a "Guitars" selector appears in the main controls: both guitars, guitar I only, or guitar II only. In single mode the other guitar is silent and the redrawn score shows only the chosen one.
 - **Keeping two guitars apart while reading**: the new `staves` command finds how many TAB staves each system has and crops each one separately, so the agent reads one guitar at a time; it warns when a system has an unexpected number of staves. `check` flags bars where two guitar parts are identical, which usually means the same staff was read twice.
 - **Straightening scans**: the new `deskew` command estimates the tilt of a scanned page and rotates it level, so staff lines and crops are found accurately.
-- 49 automated tests.
+- **2.2.1**: on digitally typeset scores, chord-diagram grid lines are no longer mistaken for TAB staff lines (`staves` tells scans from digital scores and drops short lines).
+- 50 automated tests.
 
 ## New in 2.1
 

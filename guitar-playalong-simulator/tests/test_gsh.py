@@ -369,6 +369,27 @@ class Staves(unittest.TestCase):
             w, h, rows = gsh.read_png_gray(p)
             self.assertAlmostEqual(gsh.estimate_skew(w, h, rows), 0.86, delta=0.2)
 
+    def test_digital_gray_lines_and_chord_grids(self):
+        """电子谱：谱线浅灰，上方一排和弦图网格（也是细横线）不能当成谱线。"""
+        w, h, sp = 1200, 600, 14
+        rows = [bytearray([255] * w) for _ in range(h)]
+        for k in range(6):                                  # 浅灰六线谱
+            for x in range(80, 1120):
+                rows[300 + k * sp][x] = 190
+        for k in range(6):                                  # 一排 8 个和弦图，每个 6 条短横线
+            for g in range(8):
+                for x in range(100 + g * 130, 160 + g * 130):
+                    rows[150 + k * 10][x] = 30
+        for x in range(80, 1120, 7):                        # 深色数字若干，让深色像素少于浅灰
+            rows[302][x] = 20
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "s.png"
+            gsh.write_png_gray(p, w, rows)
+            _, _, systems = gsh.find_staves(p)
+            tops = [st["top"] for s in systems for st in s]
+            self.assertEqual(len(tops), 1)
+            self.assertLessEqual(abs(tops[0] - 300), 3)
+
 
 class Texts(unittest.TestCase):
     def test_every_used_key_in_all_languages(self):
