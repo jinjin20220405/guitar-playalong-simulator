@@ -1,4 +1,4 @@
-# Guitar Play-along Simulator (Agent Skill) 2.2
+# Guitar Play-along Simulator (Agent Skill) 2.3
 
 **Turn a guitar score into a web page you can practise along with.**
 Give an AI agent an image or PDF of a guitar score (six-line tablature + numbered notation / jianpu). This skill walks it through transcribing the score bar by bar into project data, then a script builds a single self-contained HTML file: the accompaniment and the melody sound together while a cursor follows the beat.
@@ -7,13 +7,26 @@ Give an AI agent an image or PDF of a guitar score (six-line tablature + numbere
 
 ![A generated player](docs/player.jpg)
 
+## New in 2.3
+
+- **One-step preparation**: the new `prep` command shrinks the page for embedding, finds single- or two-column TAB staves and every barline, writes each bar's `img.box`, and cuts each row into a labelled crop: the bar number sits on a ruler above the row, and strings 1–6 are numbered at each barline. Two-guitar rows are also cut per guitar. It also pre-reads strings, × plucks, strums, ties and note values from the stems and beams, and writes a `draft.score.json` skeleton. Only fret numbers (`f?`), chords and the jianpu/lyrics are left to fill in.
+- **Shorthand syntax** for `score.json`: 6-character chord shapes (`"G": "320003"`), chords by beat (`"1:G 3:D/F#"`), voices as one string per part with `|` between beats (`"8.:3[外] 16:2[面] | …"`), and reusable patterns (`@p1`, `@p1[4=8:x4 8:0]`). `check` verifies every beat separately, so a missed dot or underline is pinned to its beat. `expand` writes out the full form. Existing full-form projects build exactly as before.
+- **No macOS tools required**: cropping, shrinking, straightening and staff detection have pure-Python fallbacks, so the scripts run on Windows and Linux too.
+- **2.3.1 fixes**:
+  - `prep` takes a time signature (`--time 2/4`). It flags any bar whose note values had to be inferred as a key doubt instead of silently padding it.
+  - The draft no longer carries a play order that blocked repeats.
+  - `prep` stops with an error when it finds no staves.
+  - Detection rescales each page to a fixed staff-line spacing. This makes results independent of image size.
+  - Short last rows and barlines under volta brackets ("1." "2.") are no longer missed.
+  - `shrink` no longer shrinks portrait pages by their height.
+  - 60 automated tests.
+
 ## New in 2.2
 
 - **Single or both guitars**: when a score has two guitar parts, a "Guitars" selector appears in the main controls: both guitars, guitar I only, or guitar II only. In single mode the other guitar is silent and the redrawn score shows only the chosen one.
 - **Keeping two guitars apart while reading**: the new `staves` command finds how many TAB staves each system has and crops each one separately, so the agent reads one guitar at a time; it warns when a system has an unexpected number of staves. `check` flags bars where two guitar parts are identical, which usually means the same staff was read twice.
 - **Straightening scans**: the new `deskew` command estimates the tilt of a scanned page and rotates it level, so staff lines and crops are found accurately.
 - **2.2.1**: on digitally typeset scores, chord-diagram grid lines are no longer mistaken for TAB staff lines (`staves` tells scans from digital scores and drops short lines).
-- 50 automated tests.
 
 ## New in 2.1
 
@@ -56,7 +69,7 @@ Version 1.x showed the original image and let the page read the jianpu by itself
 ## Requirements
 
 - The agent must be able to **run Python 3** (standard library only; no Pillow or numpy) and **see images**. Chat-only models without code execution cannot use it.
-- The crop and shrink commands call macOS `sips`; on other systems use another tool instead.
+- macOS `sips` is used when present; otherwise pure-Python image code is used (PNG input; convert other formats to PNG first).
 
 ## Install
 
@@ -96,7 +109,7 @@ The agent first says how it will work and what it cannot do. For a long score it
 |---|---|
 | `guitar-playalong-simulator/SKILL.md` | Instructions for the agent: principles, workflow, reporting |
 | `guitar-playalong-simulator/references/` | Data format and reading rules |
-| `guitar-playalong-simulator/scripts/gsh.py` | Validate, build, pitch cross-check, crop, shrink, straighten scans, find staves and crop each guitar separately |
+| `guitar-playalong-simulator/scripts/gsh.py` | One-step `prep`, validate, build, pitch cross-check, expand shorthand, crop, shrink, straighten scans, find staves and crop each guitar separately |
 | `guitar-playalong-simulator/template/` | Player template and the nine-language text table |
 | `guitar-playalong-simulator/examples/` | A self-made test score and the player built from it (open it in a browser) |
 | `guitar-playalong-simulator/tests/` | Automated tests |

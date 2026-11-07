@@ -404,5 +404,208 @@ class Texts(unittest.TestCase):
             self.assertEqual(missing, [], lang)
 
 
+class ShorthandAndPrep(unittest.TestCase):
+    def test_shorthand_shapes_chords_patterns_and_voices(self):
+        score = {
+            "format": "guitar-score",
+            "version": 1,
+            "meta": {"title": "简写测试"},
+            "key": "G",
+            "capo": 2,
+            "tempo": [{"bar": 1, "bpm": 72}],
+            "parts": [
+                {"id": "g1", "name": "吉他", "kind": "guitar"},
+                {"id": "vox", "name": "唱", "kind": "melody"},
+            ],
+            "shapes": {
+                "G": "320003",
+                "D/F#": {"name": "D/#F", "frets": "2x0232"},
+            },
+            "patterns": {
+                "p1": "8:x61 16:x3 16:x2 | ~16:x2 16:x1 16:x3 16:x2 | 8:x61 16:x3 16:x2 | 16:x4 16:x1 16:x3 16:x2",
+            },
+            "bars": [
+                {
+                    "n": 1,
+                    "time": "4/4",
+                    "chords": "1:G 3:D/F#",
+                    "voices": {
+                        "g1": "@p1",
+                        "vox": "8.:3[外] 16:2[面] | 8:1[的] ~8:1 | 8:1[世] 8:5,[界] | ~4:5,",
+                    },
+                },
+                {
+                    "n": 2,
+                    "chords": "",
+                    "voices": {
+                        "g1": "@p1[4=16:2f1h+4f2h 16:2f0+4f0 8:v]",
+                        "vox": "4:5[很/无] 4:3[彩/奈] | 2:0",
+                    },
+                },
+            ],
+        }
+        payload, rep = gsh.compile_score(score)
+        self.assertEqual(rep.errors, [])
+        self.assertIsNotNone(payload)
+        self.assertEqual(payload["shapes"]["D/F#"]["name"], "D/#F")
+        self.assertEqual(payload["bars"][1]["chords"][1][:3], [0.5, "D/#F", "D/F#"])
+        self.assertEqual(payload["bars"][2]["dv"][-3]["ly"], ["很", "无"])
+
+    def test_beat_separator_catches_rhythm_drift(self):
+        score = {
+            "format": "guitar-score",
+            "version": 1,
+            "meta": {"title": "拍内校验"},
+            "tempo": [{"bar": 1, "bpm": 80}],
+            "parts": [{"id": "g1", "kind": "guitar"}],
+            "shapes": {"G": "320003"},
+            "bars": [{
+                "n": 1, "time": "4/4", "chords": "1:G",
+                "voices": {"g1": "4:x61 | 16:x3 16:x2 16:x1 | 4:x61 | 4:0"},
+            }],
+        }
+        payload, rep = gsh.compile_score(score)
+        self.assertIsNone(payload)
+        self.assertTrue(any("第2拍" in e and "3/16" in e for e in rep.errors), rep.errors)
+
+    def test_placeholder_rejected_by_check(self):
+        score = {
+            "format": "guitar-score",
+            "version": 1,
+            "meta": {"title": "占位符校验"},
+            "tempo": [{"bar": 1, "bpm": 80}],
+            "parts": [{"id": "g1", "kind": "guitar"}, {"id": "vox", "kind": "melody"}],
+            "shapes": {"G": "320003"},
+            "bars": [{
+                "n": 1, "time": "4/4", "chords": "1:G",
+                "voices": {"g1": "4:3f? 4:x3 2:0", "vox": "TODO_VOX"},
+            }],
+        }
+        payload, rep = gsh.compile_score(score)
+        self.assertIsNone(payload)
+        self.assertEqual(len(rep.errors), 2)
+
+    def test_two_column_staves_and_prep(self):
+        w, h, sp = 1600, 900, 14
+        rows = [bytearray([255] * w) for _ in range(h)]
+        for col_x0, col_x1 in ((80, 720), (880, 1520)):
+            for top in (200, 520):
+                for k in range(6):
+                    for x in range(col_x0, col_x1):
+                        rows[top + k * sp][x] = 0
+                for bx in (col_x0, (col_x0 + col_x1) // 2, col_x1 - 1):
+                    for y in range(top, top + 5 * sp + 1):
+                        rows[y][bx] = rows[y][bx - 1] = 0
+        with tempfile.TemporaryDirectory() as d:
+            img = Path(d) / "two_col.png"
+            out_dir = Path(d) / "prep_out"
+            gsh.write_png_gray(img, w, rows)
+            _, _, systems = gsh.find_staves(img)
+            self.assertEqual(len(systems), 4)
+            rc = gsh.main(["prep", str(img), "-o", str(out_dir), "--no-vox"])
+            self.assertEqual(rc, 0)
+            draft = json.loads((out_dir / "draft.score.json").read_text(encoding="utf-8"))
+            self.assertEqual(len(draft["bars"]), 8)
+            self.assertTrue((out_dir / "crops" / "row_01.png").exists())
+
+
+def staff_page(w, h, sp, staves, barlines, hooks=()):
+    """画一张合成谱页：staves 为 [(top, x0, x1)]，barlines 为 {stave 序号: [x...]}，
+    hooks 为 [(stave 序号, x)]：在该小节线上方画房子记号（括号线 + 竖钩）。"""
+    rows = [bytearray([255] * w) for _ in range(h)]
+    for si, (top, x0, x1) in enumerate(staves):
+        for k in range(6):
+            for x in range(x0, x1):
+                rows[top + k * sp][x] = 0
+        for bx in barlines[si]:
+            for y in range(top, top + 5 * sp + 1):
+                rows[y][bx] = rows[y][bx - 1] = 0
+    for si, bx in hooks:
+        top = staves[si][0]
+        yb = top - 3 * sp
+        for x in range(bx, bx + 6 * sp):
+            rows[yb][x] = rows[yb + 1][x] = 0
+        for y in range(yb, top - 2):
+            rows[y][bx] = rows[y][bx - 1] = 0
+    return rows
+
+
+class PrepFixes(unittest.TestCase):
+    """v2.3 预处理修订：播放顺序、拍号、缩图、找不到谱线、短末行、房子记号。"""
+
+    def run_prep(self, rows, w, *extra):
+        d = tempfile.mkdtemp()
+        img = Path(d) / "page.png"
+        gsh.write_png_gray(img, w, rows)
+        out_dir = Path(d) / "out"
+        rc = gsh.main(["prep", str(img), "-o", str(out_dir), "--no-vox", *extra])
+        draft_path = out_dir / "draft.score.json"
+        draft = json.loads(draft_path.read_text(encoding="utf-8")) if draft_path.exists() else None
+        return rc, draft, out_dir
+
+    def simple_page(self):
+        w, h, sp = 1200, 700, 14
+        return w, staff_page(w, h, sp, [(150, 80, 1120), (420, 80, 1120)],
+                             {0: [80, 430, 780, 1119], 1: [80, 600, 1119]})
+
+    def test_draft_play_order_left_empty_so_repeats_work(self):
+        w, rows = self.simple_page()
+        rc, draft, out_dir = self.run_prep(rows, w)
+        self.assertEqual(rc, 0)
+        self.assertIsNone(draft["playOrder"])
+        draft["bars"][0]["chords"] = ""
+        draft["bars"][1]["repeatStart"] = True
+        draft["bars"][2]["repeatEnd"] = 2
+        p = out_dir / "filled.score.json"
+        p.write_text(json.dumps(draft, ensure_ascii=False), encoding="utf-8")
+        payload, rep = gsh.compile_score(gsh.load(p))
+        self.assertEqual(rep.errors, [])
+        self.assertEqual([s["bar"] for s in payload["seq"]], [1, 2, 3, 2, 3, 4, 5])
+
+    def test_time_signature_option(self):
+        w, rows = self.simple_page()
+        rc, draft, _ = self.run_prep(rows, w, "--time", "2/4")
+        self.assertEqual(rc, 0)
+        self.assertEqual(draft["bars"][0]["time"], "2/4")
+        self.assertEqual(draft["bars"][0]["voices"]["g1"], "2:0")
+        rc, _, _ = self.run_prep(rows, w, "--time", "4拍")
+        self.assertEqual(rc, 1)
+
+    def test_shrink_keeps_portrait_width(self):
+        d = Path(tempfile.mkdtemp())
+        src = d / "p.png"
+        gsh.write_png_gray(src, 300, [bytes([255] * 300)] * 900)
+        gsh.main(["shrink", str(src), "-o", str(d / "a.png"), "--width", "4000"])
+        self.assertEqual(gsh.image_size(d / "a.png"), (300, 900))
+        gsh.main(["shrink", str(src), "-o", str(d / "b.png"), "--width", "150"])
+        self.assertEqual(gsh.image_size(d / "b.png"), (150, 450))
+
+    def test_no_staves_is_an_error_not_success(self):
+        rows = [bytearray([255] * 600) for _ in range(400)]
+        rc, draft, _ = self.run_prep(rows, 600)
+        self.assertEqual(rc, 1)
+        self.assertIsNone(draft)
+
+    def test_short_last_row_is_found(self):
+        w, h, sp = 1600, 900, 14
+        staves = [(150, 80, 1520), (420, 80, 1520), (690, 80, 420)]
+        rows = staff_page(w, h, sp, staves, {0: [80, 800, 1519], 1: [80, 800, 1519], 2: [80, 250, 419]})
+        for x in range(150, 400, 40):   # 末行谱线被几个 × 切断
+            for y in range(690 - 4, 690 + 5 * sp + 4):
+                rows[y][x:x + 6] = bytes([255] * 6)
+            for k in range(6):
+                rows[690 + k * sp][x + 2] = 0
+        rc, draft, _ = self.run_prep(rows, w)
+        self.assertEqual(rc, 0)
+        self.assertEqual(len(draft["bars"]), 6)
+
+    def test_volta_bracket_keeps_barline(self):
+        w, h, sp = 1200, 500, 14
+        rows = staff_page(w, h, sp, [(200, 80, 1120)], {0: [80, 600, 1119]}, hooks=[(0, 600)])
+        rc, draft, _ = self.run_prep(rows, w)
+        self.assertEqual(rc, 0)
+        self.assertEqual(len(draft["bars"]), 2)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=1)

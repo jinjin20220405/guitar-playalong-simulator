@@ -1,35 +1,35 @@
-# guitar-playalong-simulator 技能文件夹
+# guitar-playalong-simulator 技能文件夹（v2.3.1）
 
-把吉他谱转成可以离线打开的网页跟弹播放器。给 AI 看的说明在 `SKILL.md`，识谱规则在 `references/transcription.md`，数据格式在 `references/format.md`。
+把吉他谱转成可以离线打开的网页跟弹播放器。给 AI 看的说明在 `SKILL.md`，识谱规则在 `references/transcription.md`，数据格式与简写语法在 `references/format.md`。
 
 ## 常用命令
 
-只需要 python3（标准库），不用安装别的东西。在本文件夹里：
+只需要 `python3`（标准库，Windows / Linux / macOS 通用），不用安装任何第三方库。在本文件夹里：
 
 ```bash
+# 1. 一键预处理原谱图片（自动生成 _4000.png、带小节号和弦号标尺的分行裁图、六线谱预提取与 draft.score.json）
+python3 scripts/gsh.py prep 原谱.png -o 曲名_转录/ --time 4/4
+
+# 2. 检查 score.json（支持简写与完整格式，自动逐拍校验时值、指型冲突、占位符与大跳）
 python3 scripts/gsh.py check examples/selftest.score.json
-```
 
-```bash
-python3 scripts/gsh.py build examples/selftest.score.json
-```
-
-附原谱图片时加 `-i 图片路径`（多页就写多个 `-i`）。原图太大时先缩小（macOS）：
-
-```bash
-python3 scripts/gsh.py shrink 原谱.png -o 原谱_4000.png
-```
-
-检查吉他旋律和简谱是否一致（能发现读错的品位）：
-
-```bash
+# 3. 检查吉他旋律和简谱是否一致（能发现读错的品位）
 python3 scripts/gsh.py pitchcheck 曲名.score.json --part g2
+
+# 4. 生成离线跟弹播放器 HTML（自动展开简写并嵌入图片）
+python3 scripts/gsh.py build 曲名.score.json -i 曲名_转录/原谱_4000.png -o 曲名.html
+
+# 5. （可选）将简写格式的 score.json 展开为完整 JSON 格式
+python3 scripts/gsh.py expand 曲名.score.json -o 曲名_展开.score.json
+
+# 6. 运行自动测试
+python3 tests/test_gsh.py
 ```
 
-自动测试：
+扫描件如果倾斜，先运行扶正再运行 `prep`：
 
 ```bash
-python3 tests/test_gsh.py
+python3 scripts/gsh.py deskew 原页.png -o 正_p1.png
 ```
 
 ## 播放器操作
