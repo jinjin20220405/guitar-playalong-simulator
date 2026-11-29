@@ -93,7 +93,29 @@ main{background:var(--panel);margin:12px 16px 24px;border:1px solid var(--line);
 .bar .bg{fill:var(--panel)}
 .srow .pn{font:11px "PingFang SC",sans-serif;fill:var(--mute)}
 .bar .arrow{stroke:var(--ink);stroke-width:1.4;fill:none}
+.bar .arpwave{stroke:var(--acc);stroke-width:1.3;fill:none}
+.bar .layer2{stroke:var(--mute);stroke-width:.9}
 .bar .ahead{fill:var(--ink)}
+.audio-warn{display:flex;align-items:center;gap:10px;background:var(--warn-bg);color:var(--warn);border:1px solid var(--warn);border-radius:6px;padding:4px 10px;font-size:12px}
+.audio-warn[hidden]{display:none}
+.split-orig{position:sticky;top:var(--head-h,92px);z-index:5;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin:0 0 10px;box-shadow:0 3px 10px rgba(0,0,0,.06)}
+.split-orig[hidden]{display:none}
+.split-bar{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:0 0 6px;font-size:12px;color:var(--mute)}
+.split-bar .sp-nav{margin-left:auto;display:flex;align-items:center;gap:6px}
+.split-stage{display:flex;justify-content:center;overflow-x:auto}
+.split-strip{position:relative;background:#fff;flex:none}
+.split-strip canvas{display:block;width:100%;height:100%}
+.edit-panel{border:1px solid var(--acc);border-radius:8px;background:var(--bg);padding:10px 12px;margin:0 0 12px;display:flex;flex-direction:column;gap:8px}
+.edit-panel[hidden]{display:none}
+.edit-head{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.edit-head h3{margin:0;font-size:14px;color:var(--acc)}
+.edit-grid{display:grid;grid-template-columns:130px 1fr;gap:6px 10px;align-items:center}
+.edit-grid label{font-size:12px;color:var(--mute);text-align:right}
+.edit-grid input,.edit-grid textarea{width:100%;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:4px 8px;font:13px/1.4 ui-monospace,Consolas,monospace;color:var(--ink)}
+.edit-grid textarea{min-height:2.4em;resize:vertical}
+.edit-act{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px}
+#editMsg{font-size:12px;font-weight:600;color:var(--acc);min-height:1.2em}
+#editMsg.bad{color:var(--warn)}
 .legend{color:var(--mute);font-size:12px;margin:0 0 10px}
 .sheet{position:relative;display:inline-block;max-width:100%}
 .sheet img{display:block;max-width:100%;height:auto}
@@ -139,15 +161,18 @@ ul.plain{margin:4px 0 12px;padding-left:1.3em}
     <span id="ordNow" class="badge ok" hidden></span>
     <nav role="tablist">
       <button role="tab" aria-selected="true" data-pane="tab" data-i18n="tabTab"></button>
+      <button role="tab" aria-selected="false" data-pane="split" id="tabSplitBtn" hidden data-i18n="tabSplit"></button>
       <button role="tab" aria-selected="false" data-pane="orig" data-i18n="tabOrig"></button>
       <button role="tab" aria-selected="false" data-pane="issues" data-i18n="tabIssues"></button>
       <button role="tab" aria-selected="false" data-pane="order" data-i18n="tabOrder"></button>
       <button role="tab" aria-selected="false" data-pane="lyr" data-i18n="tabLyr"></button>
       <button role="tab" aria-selected="false" data-pane="export" data-i18n="tabExport"></button>
     </nav>
+    <button class="btn sm" id="editToggle" type="button" aria-pressed="false" data-i18n="editToggle"></button>
     <select id="lang" data-i18n-aria="lang"></select>
     <button class="btn sm" id="more" type="button" aria-expanded="false" aria-controls="morePanel"></button>
   </div>
+  <div class="audio-warn" id="audioWarn" hidden><span data-i18n="audioWarn"></span><button class="btn sm" id="audioUnlockBtn" type="button" data-i18n="audioTest"></button></div>
   <div class="lynow" id="lyNow" hidden></div>
   <div class="row">
     <button class="btn main" id="play" type="button"></button>
@@ -180,11 +205,45 @@ ul.plain{margin:4px 0 12px;padding-left:1.3em}
     </div>
     <div class="row mix" id="mix">
       <span class="grp"><span class="k" data-i18n="master"></span><input type="range" id="master" min="0" max="100" value="80" data-i18n-aria="master"></span>
+      <button class="btn sm" id="audioTestBtn" type="button" data-i18n="audioTest"></button>
     </div>
     <div class="row"><span class="info" id="info"></span></div>
   </div>
 </header>
 <main>
+  <section class="split-orig" id="splitOrigPanel" hidden>
+    <div class="split-bar">
+      <span data-i18n="splitNote"></span>
+      <span class="sp-nav">
+        <button class="btn sm" id="splitPrev" type="button" data-i18n="splitPrev"></button>
+        <span id="splitRowLabel"></span>
+        <button class="btn sm" id="splitNext" type="button" data-i18n="splitNext"></button>
+      </span>
+    </div>
+    <div class="split-stage" id="splitStage"></div>
+  </section>
+  <section class="edit-panel" id="editPanel" hidden>
+    <div class="edit-head">
+      <h3 id="editTitle"></h3>
+      <button class="btn sm" id="editPrev" type="button" data-i18n="editPrev"></button>
+      <button class="btn sm" id="editNext" type="button" data-i18n="editNext"></button>
+      <span class="grp"><span class="k" data-i18n="editStatus"></span><select id="editStatus">
+        <option value="draft" data-i18n="stDraft"></option>
+        <option value="doubt" data-i18n="stDoubt"></option>
+        <option value="confirmed" data-i18n="stConfirmed"></option>
+      </select></span>
+    </div>
+    <div class="edit-grid" id="editGrid"></div>
+    <div class="edit-act">
+      <button class="btn sm main" id="editPlay" type="button" data-i18n="editPlay"></button>
+      <button class="btn sm" id="editApply" type="button" data-i18n="editApply"></button>
+      <button class="btn sm" id="editRevert" type="button" data-i18n="editRevert"></button>
+      <button class="btn sm" id="editResetAll" type="button" data-i18n="editResetAll"></button>
+      <button class="btn sm" id="editExport" type="button" data-i18n="editExport"></button>
+    </div>
+    <div class="note" data-i18n="editHint"></div>
+    <div id="editMsg" role="status"></div>
+  </section>
   <section class="pane" id="pane-tab">
     <p class="legend" data-i18n="legendTab"></p>
     <div class="tabs" id="tabs"></div>
@@ -249,13 +308,15 @@ const repeated0=new Set(repeated), posName0=i=>{const s=SEQ0[i];return t('bar',{
 const posName=i=>{const s=SEQ[i];return t('bar',{n:s.bar})+(repeated.has(s.bar)?t('pass',{p:s.pass}):'');};
 
 /* ---------------- 头部信息 ---------------- */
+const BAR_NS_ALL=Object.keys(BARS).map(Number).sort((a,b)=>a-b);
+const FIRST_BAR_N=BAR_NS_ALL.length?BAR_NS_ALL[0]:1;
 $('title').textContent=P.title;
 function renderHead(){
   const b=$('badge');
   if(P.kind==='selftest'){ b.textContent=t('badgeTest'); b.className='badge test'; }
   else if(P.draft){ b.textContent=t('badgeDraft'); b.className='badge draft'; }
   else { b.textContent=t('badgeOk'); b.className='badge ok'; }
-  const b1=BARS[1];
+  const b1=BARS[FIRST_BAR_N]||Object.values(BARS)[0];
   $('info').textContent=[t('infoKey',{k:P.key}), b1.time, '♩='+b1.bpm, P.capo?t('infoCapo',{n:P.capo}):t('infoNoCapo'), t('infoLen',{t:fmtT(TOTAL)})].join('　');
 }
 
@@ -278,10 +339,15 @@ let CAPO=P.capo||0, SHIFT=0;
 let ctx=null, master=null, metroBus=null, partBus={};
 const live=new Set();      // 已排程、尚未结束的发声单元
 const lastOnString={};     // 同一声部同一根弦：新音响起时掐掉旧音
-const ksCache={};
+const ksCache={}, harmCache={};
+function updateAudioWarn(){
+  const blocked=!ctx||ctx.state!=='running';
+  if($('audioWarn')) $('audioWarn').hidden=!ctx||ctx.state==='running';
+}
 function ensureAudio(){
   if(!ctx){
     ctx=new (window.AudioContext||window.webkitAudioContext)();
+    ctx.onstatechange=updateAudioWarn;
     const comp=ctx.createDynamicsCompressor(); comp.threshold.value=-12; comp.ratio.value=4;
     master=ctx.createGain(); master.connect(comp); comp.connect(ctx.destination);
     const ir=ctx.createBuffer(2,Math.floor(ctx.sampleRate*1.2),ctx.sampleRate);
@@ -291,7 +357,8 @@ function ensureAudio(){
     metroBus=ctx.createGain(); metroBus.connect(master);
     applyMix();
   }
-  return ctx.state==='running'?Promise.resolve():ctx.resume();
+  const p=ctx.state==='running'?Promise.resolve():ctx.resume().catch(()=>{});
+  return p.then(()=>{ updateAudioWarn(); });
 }
 // 拨弦音色：Karplus-Strong 合成，按音高缓存
 function ksBuffer(midi){
@@ -306,16 +373,73 @@ function ksBuffer(midi){
   const fade=Math.floor(sr*.2); for(let i=0;i<len;i++){ o[i]/=pk||1; if(i>len-fade) o[i]*=(len-i)/fade; }
   return ksCache[midi]=buf;
 }
+// 自然泛音音色：纯净清亮的八度泛音与柔和衰减
+function harmBuffer(midi){
+  if(harmCache[midi]) return harmCache[midi];
+  const sr=ctx.sampleRate, f=440*Math.pow(2,(midi-69)/12), len=Math.floor(sr*2.4);
+  const buf=ctx.createBuffer(1,len,sr), o=buf.getChannelData(0);
+  for(let i=0;i<len;i++){
+    const tm=i/sr, env=Math.min(1,tm/.008)*Math.exp(-tm*2.1);
+    o[i]=env*(Math.sin(2*Math.PI*f*tm)*.78+Math.sin(2*Math.PI*f*2*tm)*.18+Math.sin(2*Math.PI*f*3*tm)*.04);
+  }
+  return harmCache[midi]=buf;
+}
 let noiseBuf=null;
 function noise(){ if(!noiseBuf){ noiseBuf=ctx.createBuffer(1,Math.floor(ctx.sampleRate*.08),ctx.sampleRate); const d=noiseBuf.getChannelData(0); for(let i=0;i<d.length;i++) d[i]=(Math.random()*2-1)*Math.pow(1-i/d.length,2); } return noiseBuf; }
 function track(rec){ live.add(rec); rec.src.onended=()=>live.delete(rec); }
-function pluck(part,s,midi,t,vel,dur){
-  const src=ctx.createBufferSource(); src.buffer=ksBuffer(midi);
-  const g=ctx.createGain(); g.gain.value=vel*(s>=4?.85:.7);
-  src.connect(g); g.connect(partBus[part]);
+// 拨弦发声：支持击弦(h)/勾弦(p)/连滑与滑入(s)/推弦(b)/揉弦(v)/自然泛音(harm) 与自然余音控制
+function pluck(part,s,midi,t,vel,dur,tech){
+  const src=ctx.createBufferSource();
+  src.buffer=(tech==='harm')?harmBuffer(midi):ksBuffer(midi);
+  const g=ctx.createGain(), baseG=vel*(s>=4?.85:.7);
   const key=part+'/'+s, old=lastOnString[key];
-  if(old && old.t<t){ try{ old.g.gain.setTargetAtTime(0,t,.012); }catch(e){} }
-  src.start(t); const rec={src,g,t}; lastOnString[key]=rec; track(rec);
+  const isSlide=(tech==='s'||tech==='sl');
+  const legatoSlide=isSlide && old && old.t<t && old.midi!==midi && t<=old.end+.14;
+  if(tech==='h'||tech==='p'){
+    // 击弦/勾弦：削弱拨片硬瞬态，柔和切入
+    g.gain.setValueAtTime(.001,t); g.gain.linearRampToValueAtTime(baseG*.92,t+.012);
+  } else if(legatoSlide){
+    // 同弦连滑：跳过起音拨弦噪声，柔和交叉淡入，避免重拨感
+    g.gain.setValueAtTime(.001,t); g.gain.linearRampToValueAtTime(baseG*.86,t+.014);
+  } else {
+    g.gain.setValueAtTime(baseG,t);
+  }
+  if(isSlide){
+    // 连滑按前音→本音的实际半音差双向滑音（上滑/下滑皆准）；无前音时默认低 2 半音滑入
+    const delta=legatoSlide?Math.max(-12,Math.min(12,old.midi-midi)):-2;
+    const fromRate=Math.pow(2,delta/12);
+    src.playbackRate.setValueAtTime(fromRate,t);
+    src.playbackRate.exponentialRampToValueAtTime(1.0,t+Math.min(.085,Math.max(.035,dur*.45)));
+  } else if(tech==='b'){
+    // 推弦：起音后平滑上推 1 个半音
+    const toRate=Math.pow(2,1/12);
+    src.playbackRate.setValueAtTime(1.0,t+.025);
+    src.playbackRate.exponentialRampToValueAtTime(toRate,t+Math.min(.16,Math.max(.06,dur*.5)));
+  } else if(tech==='v'){
+    // 揉弦：5.5Hz 轻微正弦音高调制
+    try{
+      const lfo=ctx.createOscillator(), lfoG=ctx.createGain();
+      lfo.frequency.value=5.5; lfoG.gain.value=14;
+      lfo.connect(lfoG); lfoG.connect(src.detune);
+      lfo.start(t+.04); lfo.stop(t+Math.max(dur+.6,1.2));
+    }catch(e){}
+  }
+  // 自然余音收尾：避免短音无限拖尾盖过后续休止，同时保留吉他适度自然共鸣
+  const tailEnd=t+Math.min(2.5,Math.max(dur+.35,dur*1.8));
+  g.gain.setTargetAtTime(0,tailEnd,.09);
+  src.connect(g); g.connect(partBus[part]);
+  if(old && old.t<t){ try{ old.g.gain.setTargetAtTime(0,t,(tech==='h'||tech==='p'||legatoSlide)?.009:.014); }catch(e){} }
+  src.start(t,legatoSlide?.018:0); const rec={src,g,t,midi,end:t+dur}; lastOnString[key]=rec; track(rec);
+}
+async function testAudio(){
+  await ensureAudio();
+  if(!ctx||ctx.state!=='running'){ updateAudioWarn(); return; }
+  const t0=ctx.currentTime+.02, pid=(PARTS[0]&&PARTS[0].id)||null;
+  if(pid&&partBus[pid]){ pluck(pid,1,69,t0,.7,.6); }
+  else { click(t0,true); }
+  updateAudioWarn();
+  const btn=$('audioTestBtn');
+  if(btn){ const old=btn.textContent; btn.textContent=t('audioOk'); setTimeout(()=>{ btn.textContent=t('audioTest'); },1800); }
 }
 function deadNote(part,t,vel){
   const src=ctx.createBufferSource(); src.buffer=noise();
@@ -374,11 +498,11 @@ function scheduleRange(a,b){
     for(const e of bar.ev){
       const et=s.t+e.o*spw;
       if(et<a-1e-9 || et>=b-1e-9) continue;
-      let t=timeAt(et); if(e.sd) t+=e.sd*.011;
+      let t=timeAt(et); if(e.sd) t+=e.sd*(e.arp?Math.min(.042,.032/st.rate):.011);
       const dur=e.d*spw/st.rate;
       if(e.t==='m') sing(e.part,e.midi+SHIFT,t,dur,e.v);
       else if(e.t==='x') deadNote(e.part,t,e.v);
-      else pluck(e.part,e.s,e.midi+SHIFT,t,e.v,dur);
+      else pluck(e.part,e.s,e.midi+SHIFT,t,e.v,dur,e.tech);
     }
     if($('metro').checked){
       const step=spw/bar.unit, n=Math.round(bar.len*bar.unit);
@@ -658,33 +782,90 @@ function drawGuitar(g,bar,items,top,w,X){
   if(bar.showTime){ const x0=(bar.rs?16:8)+6;
     g.appendChild(el('text',{x:x0,y:yS(3)+1,class:'tsig','text-anchor':'middle'},bar.beats));
     g.appendChild(el('text',{x:x0,y:yS(6)+1,class:'tsig','text-anchor':'middle'},bar.unit)); }
-  items.forEach(e=>{
-    const x=X(e.o);
-    if(e.k==='rest'){ drawRest(g,x,yS(3),e.d); return; }
+  const layers=[...new Set(items.map(e=>e.layer||0))].sort((a,b)=>a-b);
+  items.forEach((e,idx)=>{
+    const x=X(e.o), isL2=(e.layer||0)>0;
+    if(e.k==='rest'){ if(!isL2) drawRest(g,x,yS(3),e.d); return; }
     if(e.k==='strum'&&e.strings.length){
       const ss=e.strings, y1=yS(Math.min(...ss))-3, y2=yS(Math.max(...ss))+3;
       const tip=e.dir==='d'?y1:y2, k=e.dir==='d'?1:-1;   // 下扫：箭头指向 1 弦（上方）
+      if(e.arp){
+        // 琶音波浪线（竖向锯齿）
+        let d=`M${x-4} ${y2}`; const steps=Math.max(4,Math.round((y2-y1)/4));
+        for(let j=1;j<=steps;j++){ const yy=y2-(y2-y1)*j/steps, xx=x-4+(j%2?-2.2:2.2); d+=` L${xx} ${yy}`; }
+        g.appendChild(el('path',{d,class:'arpwave'}));
+      }
       g.appendChild(el('line',{x1:x,x2:x,y1:e.dir==='d'?y2:y1,y2:tip+k*4,class:'arrow'}));
       g.appendChild(el('polygon',{points:`${x-3},${tip+k*6} ${x+3},${tip+k*6} ${x},${tip}`,class:'ahead'}));
       if(e.mute){ const my=(y1+y2)/2; g.appendChild(el('path',{d:`M${x-4} ${my-4} L${x+4} ${my+4} M${x+4} ${my-4} L${x-4} ${my+4}`,class:'arrow'})); }
-      const tt=el('title',{},t(e.dir==='d'?'strumD':'strumU')+(e.mute?t('muted'):'')+t('colon')+ss.slice().sort((a,b)=>b-a).map(s=>e.frets[s]==null?t('strX',{s}):t('strFret',{s,f:e.frets[s]})).join(t('sep')));
+      const lk=e.arp?(e.dir==='d'?'arpD':'arpU'):(e.dir==='d'?'strumD':'strumU');
+      const tt=el('title',{},t(lk)+(e.mute?t('muted'):'')+t('colon')+ss.slice().sort((a,b)=>b-a).map(s=>e.frets[s]==null?t('strX',{s}):t('strFret',{s,f:e.frets[s]})).join(t('sep')));
       g.lastChild.appendChild(tt);
     } else if(e.k==='shape'){
-      e.strings.forEach(s=>{ const tx=el('text',{x:x,y:yS(s)+4,'text-anchor':'middle',class:'pk'},'×');
-        tx.appendChild(el('title',{},e.frets[s]==null?t('shapeX',{s}):t('shapePick',{s,f:e.frets[s]}))); g.appendChild(tx); });
+      e.strings.forEach(s=>{
+        const yy=yS(s), lab=e.tie?'(×)':'×';
+        const tx=el('text',{x:x,y:yy+4,'text-anchor':'middle',class:'pk'+(e.tie?' derived':'')},lab);
+        tx.appendChild(el('title',{},e.frets[s]==null?t('shapeX',{s}):t('shapePick',{s,f:e.frets[s]})));
+        g.appendChild(tx);
+        if(e.tie){
+          const prev=items.slice(0,idx).reverse().find(pe=>(pe.layer||0)===(e.layer||0));
+          const px=prev?X(prev.o):-6;
+          g.appendChild(el('path',{d:`M${px} ${yy-4} Q${(px+x)/2} ${yy-10} ${x} ${yy-4}`,class:'tie'}));
+        }
+      });
     } else if(e.k==='notes'){
+      if(e.arp && e.notes.length){
+        const ss=e.notes.map(nt=>nt.s), ay1=yS(Math.min(...ss))-4, ay2=yS(Math.max(...ss))+4;
+        let ad=`M${x-7} ${ay2}`; const steps=Math.max(4,Math.round((ay2-ay1)/4));
+        for(let j=1;j<=steps;j++){ const yy=ay2-(ay2-ay1)*j/steps, xx=x-7+(j%2?-2:2); ad+=` L${xx} ${yy}`; }
+        const aw=el('path',{d:ad,class:'arpwave'});
+        aw.appendChild(el('title',{},t(e.arpDir==='up'?'arpU':'arpD')));
+        g.appendChild(aw);
+      }
       e.notes.forEach(nt=>{ const yy=yS(nt.s), lab=nt.x?'×':nt.tie?'('+nt.f+')':String(nt.f), bw=lab.length*6+3;
         g.appendChild(el('rect',{x:x-bw/2,y:yy-6,width:bw,height:12,class:'bg'}));
         g.appendChild(el('text',{x:x,y:yy+4,'text-anchor':'middle',class:'fr'+(nt.tie?' derived':'')},lab));
-        if(nt.tech) g.appendChild(el('text',{x:x+6,y:top-3,class:'lab'},nt.tech)); });
+        const prevEv=items.slice(0,idx).reverse().find(pe=>(pe.layer||0)===(e.layer||0)&&Math.abs((pe.o+pe.d)-e.o)<EPS&&((pe.k==='notes'&&pe.notes.some(pn=>pn.s===nt.s))||((pe.k==='shape'||pe.k==='strum')&&pe.strings&&pe.strings.includes(nt.s))));
+        const px=prevEv?X(prevEv.o):null;
+        const prevFret=prevEv?(prevEv.k==='notes'?(prevEv.notes.find(pn=>pn.s===nt.s)||{}).f:prevEv.frets&&prevEv.frets[nt.s]):null;
+        if(nt.tie){
+          const ax=px!=null?px:-6;
+          g.appendChild(el('path',{d:`M${ax} ${yy-5} Q${(ax+x)/2} ${yy-11} ${x} ${yy-5}`,class:'tie'}));
+        }
+        if(nt.tech==='s'||nt.tech==='sl'){
+          if(px!=null){
+            let x1=px+5, x2=x-5;
+            if(x2-x1<4){ const mid=(px+x)/2; x1=mid-2; x2=mid+2; }
+            const down=(prevFret!=null&&nt.f!=null&&nt.f<prevFret);
+            g.appendChild(el('line',{x1:x1,y1:down?yy-3.5:yy+3.5,x2:x2,y2:down?yy+3.5:yy-3.5,class:'bline'}));
+            g.appendChild(el('path',{d:`M${px} ${yy-6} Q${(px+x)/2} ${yy-13} ${x} ${yy-6}`,class:'tie'}));
+          } else {
+            g.appendChild(el('line',{x1:x-10,y1:yy+3.5,x2:x-5,y2:yy-3.5,class:'bline'}));
+          }
+        } else if(nt.tech==='h'||nt.tech==='p'){
+          const tag=nt.tech.toUpperCase();
+          if(px!=null){
+            g.appendChild(el('path',{d:`M${px} ${yy-6} Q${(px+x)/2} ${yy-13} ${x} ${yy-6}`,class:'tie'}));
+            g.appendChild(el('text',{x:(px+x)/2,y:yy-12,'text-anchor':'middle',class:'lab'},tag));
+          } else {
+            g.appendChild(el('text',{x:x,y:top-3,'text-anchor':'middle',class:'lab'},tag));
+          }
+        } else if(nt.tech){
+          g.appendChild(el('text',{x:x,y:top-3,'text-anchor':'middle',class:'lab'},nt.tech));
+        }
+      });
     }
     if(e.accent) g.appendChild(el('text',{x:x,y:top-3,'text-anchor':'middle',class:'lab'},'>'));
-    // 符干：全音符不画，二分音符画短干
-    if(e.d<1-EPS) g.appendChild(el('line',{x1:x,x2:x,y1:stemTop,y2:e.d>=.5-EPS?stemTop+9:stemBot,class:'bline'}));
-    if(dotted(e.d)||Math.abs(e.d-.75)<EPS) g.appendChild(el('circle',{cx:x+4,cy:e.d>=.5-EPS?stemTop+8:stemBot-3,r:1.3,fill:'currentColor'}));
+    // 符干：全音符不画，二分音符画短干；复调第二层略微右偏细线以区分
+    const sx=isL2?x+2.5:x;
+    if(e.d<1-EPS) g.appendChild(el('line',{x1:sx,x2:sx,y1:stemTop,y2:e.d>=.5-EPS?stemTop+9:stemBot,class:isL2?'layer2':'bline'}));
+    if(dotted(e.d)||Math.abs(e.d-.75)<EPS) g.appendChild(el('circle',{cx:sx+4,cy:e.d>=.5-EPS?stemTop+8:stemBot-3,r:1.3,fill:'currentColor'}));
   });
-  runs(items,bar,false).forEach(r=>beam(g,r,X,stemBot,-3.5,true));
-  tripletMarks(g,items,X,stemBot+10);
+  layers.forEach(ly=>{
+    const litems=items.filter(e=>(e.layer||0)===ly);
+    runs(litems,bar,false).forEach(r=>beam(g,r,o=>X(o)+(ly>0?2.5:0),stemBot,-3.5,true));
+    tripletMarks(g,litems,X,stemBot+10);
+  });
 }
 // 符杠／下划线：第一条连通整组，后面的只连相邻同样细分的音，孤立的画短杠
 function beam(g,r,X,y0,step,isStem){
@@ -764,7 +945,7 @@ function relayout(){ if(!$('tabs').clientWidth||$('tabs').clientWidth===lastTabW
 function forceLayout(){ if($('tabs').clientWidth) lastTabW=$('tabs').clientWidth;
   if(curBar!=null&&boxEls[curBar]) boxEls[curBar].classList.remove('cur');
   layoutTabs(); curBar=null; render(); markRange(); }
-addEventListener('resize',()=>{ clearTimeout(relayT); relayT=setTimeout(()=>{ relayout(); fitOrig(); },150); });
+addEventListener('resize',()=>{ clearTimeout(relayT); relayT=setTimeout(()=>{ relayout(); fitOrig(); if(activePane==='split') renderSplitOrig(splitRowIdx); },150); });
 // 同一小节出现多次时，跳到离当前位置最近的那一次
 function seekBar(n){
   const cur=seqIndexAt(curPos()); let best=-1,bd=1e9;
@@ -798,9 +979,9 @@ else {
     Promise.all(DATA.images.map(src=>new Promise(ok=>{ const im=new Image(); im.onload=()=>ok(im); im.onerror=()=>ok(null); im.src=src; }))).then(ims=>{
       ims.forEach((im,i)=>OIMG[i]=im);
       OROWS.forEach(r=>{ const im=OIMG[r.page]; if(!im) return;
-        const bs=r.bars.map(b=>b.img.box), M=6;
-        r.x0=Math.max(0,Math.min(...bs.map(b=>b[0]))-M); r.x1=Math.min(im.naturalWidth,Math.max(...bs.map(b=>b[0]+b[2]))+M);
-        r.y0=Math.max(0,Math.min(...bs.map(b=>b[1]))-M); r.y1=Math.min(im.naturalHeight,Math.max(...bs.map(b=>b[1]+b[3]))+M);
+        const bs=r.bars.map(b=>b.img.box), Mx=6, My=0;
+        r.x0=Math.max(0,Math.min(...bs.map(b=>b[0]))-Mx); r.x1=Math.min(im.naturalWidth,Math.max(...bs.map(b=>b[0]+b[2]))+Mx);
+        r.y0=Math.max(0,Math.min(...bs.map(b=>b[1]))-My); r.y1=Math.min(im.naturalHeight,Math.max(...bs.map(b=>b[1]+b[3]))+My);
         r.w=r.x1-r.x0; r.h=r.y1-r.y0;
         const d=document.createElement('div'); d.className='strip'; r.el=d; r.cv=document.createElement('canvas'); d.appendChild(r.cv);
         r.bars.forEach(b=>{ const [x,y,w,h]=b.img.box, e=document.createElement('div'); e.className='box';
@@ -808,10 +989,41 @@ else {
           e.dataset.n=b.n; e.title=t('barClick',{n:b.n}); e.addEventListener('click',()=>seekBar(b.n)); d.appendChild(e); boxEls[b.n]=e; oStripOf[b.n]=r; });
       });
       OROWS.splice(0,OROWS.length,...OROWS.filter(r=>r.el));
-      fitOrig(); curBar=null; render();
+      if(OROWS.length) $('tabSplitBtn').hidden=false;
+      fitOrig(); if(activePane==='split') renderSplitOrig(splitRowIdx); curBar=null; render();
     });
   }
 }
+/* ---------------- 同屏对照模式（上方原谱当前行 + 下方重画谱面） ---------------- */
+let activePane='tab', splitRowIdx=0, splitBoxEls={}, splitPh=null;
+function rowIdxOfBar(n){ const r=oStripOf[n]; return r?OROWS.indexOf(r):-1; }
+function renderSplitOrig(idx){
+  if(!OROWS.length||activePane!=='split') return;
+  document.documentElement.style.setProperty('--head-h',headH()+'px');
+  splitRowIdx=Math.max(0,Math.min(OROWS.length-1,idx));
+  const r=OROWS[splitRowIdx], stage=$('splitStage');
+  $('splitRowLabel').textContent=t('splitRow',{i:splitRowIdx+1,n:OROWS.length});
+  $('splitPrev').disabled=splitRowIdx<=0; $('splitNext').disabled=splitRowIdx>=OROWS.length-1;
+  const maxW=Math.max(320,stage.clientWidth||$('tabs').clientWidth||900);
+  const maxH=Math.max(150,Math.min(280,Math.floor(innerHeight*0.30)));
+  const k=Math.min(maxW/r.w,maxH/r.h), w=Math.floor(r.w*k), h=Math.floor(r.h*k), dpr=window.devicePixelRatio||1;
+  const wrap=document.createElement('div'); wrap.className='split-strip'; wrap.style.width=w+'px'; wrap.style.height=h+'px';
+  const cv=document.createElement('canvas'); cv.width=Math.round(w*dpr); cv.height=Math.round(h*dpr);
+  const g=cv.getContext('2d'); g.imageSmoothingQuality='high';
+  g.drawImage(OIMG[r.page],r.x0,r.y0,r.w,r.h,0,0,cv.width,cv.height);
+  wrap.appendChild(cv);
+  splitBoxEls={};
+  r.bars.forEach(b=>{
+    const [x,y,bw,bh]=b.img.box, e=document.createElement('div'); e.className='box'+(b.n===curBar?' cur':'');
+    e.style.cssText=`left:${(x-r.x0)/r.w*100}%;top:${(y-r.y0)/r.h*100}%;width:${bw/r.w*100}%;height:${bh/r.h*100}%`;
+    e.title=t('barClick',{n:b.n}); e.addEventListener('click',()=>seekBar(b.n));
+    wrap.appendChild(e); splitBoxEls[b.n]=e;
+  });
+  splitPh=document.createElement('div'); splitPh.className='oph'; splitPh.style.display='none'; wrap.appendChild(splitPh);
+  stage.textContent=''; stage.appendChild(wrap);
+}
+$('splitPrev').addEventListener('click',()=>renderSplitOrig(splitRowIdx-1));
+$('splitNext').addEventListener('click',()=>renderSplitOrig(splitRowIdx+1));
 // 把连续的若干行分成 n 栏，各栏高度尽量接近
 function packRows(n){
   const tot=OROWS.reduce((a,r)=>a+r.h,0), out=[[]]; let acc=0;
@@ -846,14 +1058,30 @@ function fitOrig(){
   box.textContent=''; box.appendChild(wrap);
 }
 $('ofit').addEventListener('click',e=>{ const on=!oFit(); e.currentTarget.setAttribute('aria-pressed',String(on)); fitOrig(); savePref(); });
-// 原谱上的当前位置：竖线放进当前小节所在的那一条
+// 原谱上的当前位置：竖线放进当前小节所在的那一条（同时同步到同屏对照条）
 function showOrig(n,frac,visible){
-  if(!oph) return;
-  const r=oStripOf[n];
-  if(!r||!visible){ oph.style.display='none'; return; }
-  if(oph.parentNode!==r.el) r.el.appendChild(oph);
-  const [x,y,w,h]=BARS[n].img.box;
-  oph.style.cssText=`left:${(x+w*frac-r.x0)/r.w*100}%;top:${(y-r.y0)/r.h*100}%;height:${h/r.h*100}%`;
+  if(oph){
+    const r=oStripOf[n];
+    if(!r||!visible){ oph.style.display='none'; }
+    else {
+      if(oph.parentNode!==r.el) r.el.appendChild(oph);
+      const [x,y,w,h]=BARS[n].img.box;
+      oph.style.cssText=`left:${(x+w*frac-r.x0)/r.w*100}%;top:${(y-r.y0)/r.h*100}%;height:${h/r.h*100}%`;
+    }
+  }
+  if(activePane==='split'&&OROWS.length){
+    const ri=rowIdxOfBar(n);
+    if(ri>=0&&ri!==splitRowIdx) renderSplitOrig(ri);
+    for(const k in splitBoxEls) splitBoxEls[k].classList.toggle('cur',+k===n);
+    if(splitPh){
+      const r=OROWS[splitRowIdx];
+      if(!r||!visible||oStripOf[n]!==r){ splitPh.style.display='none'; }
+      else {
+        const [x,y,w,h]=BARS[n].img.box;
+        splitPh.style.cssText=`left:${(x+w*frac-r.x0)/r.w*100}%;top:${(y-r.y0)/r.h*100}%;height:${h/r.h*100}%`;
+      }
+    }
+  }
 }
 
 /* ---------------- 疑点与状态（疑点、假设等内容来自数据，按转录时的语言显示） ---------------- */
@@ -865,6 +1093,7 @@ function renderIssues(){
   if(t('dataLang')) h+='<p class="note">'+esc(t('dataLang'))+'</p>';
   if(P.kind==='selftest') h+='<p class="open">'+esc(t('selftestNote'))+'</p>';
   if((P.leaps||[]).length) h+='<h3>'+esc(t('leapsH'))+'</h3><p class="note">'+esc(t('leapsNote'))+'</p>'+li(P.leaps);
+  if((P.octaveAudit||[]).length) h+='<h3>'+esc(t('auditH'))+'</h3><p class="note">'+esc(t('auditNote'))+'</p>'+li(P.octaveAudit);
   h+='<h3>'+esc(t('asmH'))+'</h3>'+(P.assumptions.length?li(P.assumptions):'<p class="note">'+esc(t('none'))+'</p>');
   h+='<h3>'+esc(t('issH'))+'</h3>';
   if(P.issues.length){
@@ -985,10 +1214,11 @@ function render(){
     if(curBar!=null){ barEls[curBar].classList.remove('cur'); phEls[curBar].setAttribute('visibility','hidden'); if(boxEls[curBar]) boxEls[curBar].classList.remove('cur'); }
     curBar=s.bar; barEls[curBar].classList.add('cur'); if(boxEls[curBar]) boxEls[curBar].classList.add('cur');
     followNow=true; showRate();
+    if(editOpen&&!st.playing) loadEditorBar(curBar);
   }
   if(followNow&&st.playing){ followNow=false;
     const follow=st.playing&&(!$('pane-tab').hidden?barEls[curBar]:!$('pane-orig').hidden&&oStripOf[curBar]?oStripOf[curBar].el:null);
-    if(follow){ const r=follow.getBoundingClientRect(), hh=headH();
+    if(follow){ const r=follow.getBoundingClientRect(), hh=headH()+(activePane==='split'?$('splitOrigPanel').offsetHeight+8:0);
       if(r.top<hh+10||r.bottom>innerHeight-10) window.scrollBy({top:r.top-hh-(r.height>innerHeight-hh-40?10:40),behavior:'smooth'}); }
   }
   const [x0,x1]=barW[curBar], frac=Math.max(0,Math.min(1,(p-s.t)/s.dur)), ph=phEls[curBar], x=x0+frac*(x1-x0);
@@ -1007,13 +1237,24 @@ $('slower').addEventListener('click',()=>setRate(st.rate-.05));
 $('faster').addEventListener('click',()=>setRate(st.rate+.05));
 $('prog').addEventListener('input',()=>{ dragging=true; });
 $('prog').addEventListener('change',e=>{ dragging=false; seek(+e.target.value); });
-document.querySelectorAll('nav button').forEach(b=>b.addEventListener('click',()=>{
-  document.querySelectorAll('nav button').forEach(x=>x.setAttribute('aria-selected',String(x===b)));
-  document.querySelectorAll('.pane').forEach(p=>p.hidden=p.id!=='pane-'+b.dataset.pane);
-  if(b.dataset.pane==='tab') relayout();
-  if(b.dataset.pane==='orig' && OROWS.length){ fitOrig(); const hh=headH();
+function switchPane(name){
+  activePane=name;
+  document.querySelectorAll('nav button').forEach(x=>x.setAttribute('aria-selected',String(x.dataset.pane===name)));
+  const showTab=(name==='tab'||name==='split');
+  $('splitOrigPanel').hidden=(name!=='split'||!OROWS.length);
+  document.querySelectorAll('.pane').forEach(p=>{ p.hidden=(p.id==='pane-tab')?!showTab:(p.id!=='pane-'+name); });
+  if(showTab) relayout();
+  if(name==='split'&&OROWS.length){
+    const ri=rowIdxOfBar(curBar!=null?curBar:FIRST_BAR_N);
+    renderSplitOrig(ri>=0?ri:0);
+    render();
+  }
+  if(name==='orig' && OROWS.length){ fitOrig(); const hh=headH();
     window.scrollTo({top:Math.max(0,$('sheets').getBoundingClientRect().top+scrollY-hh-8)}); }
-}));
+}
+document.querySelectorAll('nav button').forEach(b=>b.addEventListener('click',()=>switchPane(b.dataset.pane)));
+$('audioTestBtn').addEventListener('click',testAudio);
+$('audioUnlockBtn').addEventListener('click',testAudio);
 document.addEventListener('keydown',e=>{
   const tg=e.target.tagName;
   if(e.code==='Space'){ if(['BUTTON','INPUT','SELECT','TEXTAREA'].includes(tg)) return; e.preventDefault(); st.playing?pause():play(); }
@@ -1097,6 +1338,355 @@ $('more').addEventListener('click',()=>{ $('morePanel').hidden=!$('morePanel').h
   if(!$('pane-orig').hidden) fitOrig(); });
 if(PREF.more) $('morePanel').hidden=false;
 
+/* ---------------- 页内快速校对与即时试听 ---------------- */
+const EDIT_KEY='gsh-edits:'+P.title;
+const ORIG_SRC_BARS={}; (DATA.source.bars||[]).forEach(b=>{ ORIG_SRC_BARS[b.n]=JSON.parse(JSON.stringify(b)); });
+const ORIG_PLAY_BARS={}; Object.keys(BARS).forEach(n=>{ ORIG_PLAY_BARS[n]=JSON.parse(JSON.stringify(BARS[n])); });
+const TUNING_MIDI=(()=>{
+  const def={'6':40,'5':45,'4':50,'3':55,'2':59,'1':64};
+  const out={...def};
+  if(P.tuning){ for(const s in P.tuning) if(Number.isFinite(P.tuning[s])) out[s]=P.tuning[s]; }
+  return out;
+})();
+const TONIC_MIDI=(()=>{ const m=/^([#b]?)([A-G])$/.exec(P.key||'C'); if(!m) return 60;
+  return 60+[0,2,4,5,7,9,11]['CDEFGAB'.indexOf(m[2])]+(m[1]==='#'?1:m[1]==='b'?-1:0); })();
+const DUR_MAP={'1':1,'2':.5,'2.':.75,'4':.25,'4.':.375,'8':.125,'8.':.1875,'16':.0625,'16.':.09375,'32':.03125,'32.':.046875};
+const DUR_REV_T=[[960,'1'],[720,'2.'],[480,'2'],[360,'4.'],[240,'4'],[180,'8.'],[120,'8'],[90,'16.'],[60,'16'],[45,'32.'],[30,'32'],[80,'1/12'],[160,'1/6']];
+const durLabelFromVal=v=>{ const tk=Math.round(v*960); const f=DUR_REV_T.find(x=>x[0]===tk); return f?f[1]:(tk+'/960'); };
+function parseDurFrac(s){
+  s=(s||'').trim();
+  if(s in DUR_MAP) return DUR_MAP[s];
+  const m=/^(\d+)\/(\d+)$/.exec(s);
+  if(m&&+m[2]>0) return (+m[1])/(+m[2]);
+  return null;
+}
+function jpMidiJS(jp){
+  const m=/^([#b]?)([1-7])([',]*)$/.exec((jp||'').trim()); if(!m) return null;
+  const st=[0,0,2,4,5,7,9,11][+m[2]]+(m[1]==='#'?1:m[1]==='b'?-1:0);
+  const up=(m[3].match(/'/g)||[]).length, dn=(m[3].match(/,/g)||[]).length;
+  return TONIC_MIDI+st+12*(up-dn);
+}
+function pitchMidiJS(nm){
+  const m=/^([A-Ga-g])([#b]?)(-?\d)$/.exec((nm||'').trim()); if(!m) return null;
+  const b={C:0,D:2,E:4,F:5,G:7,A:9,B:11}[m[1].toUpperCase()]+(m[2]==='#'?1:m[2]==='b'?-1:0);
+  return 12*(+m[3]+1)+b;
+}
+function evListToShorthand(evs,kind,bar){
+  if(typeof evs==='string') return evs;
+  if(evs&&Array.isArray(evs.layers)) return evs.layers.map(l=>evListToShorthand(l,kind,bar)).join(' && ');
+  if(!Array.isArray(evs)) return '';
+  const beatTk=Math.round(960/bar.unit);
+  const beats=[]; let cur=[], acc=0;
+  for(const ev of evs){
+    const d=parseDurFrac(String(ev.dur)); if(d==null) continue;
+    const ds=durLabelFromVal(d), pfx=(ev.tie?'~':'')+(ev.accent?'>':'');
+    let tok='';
+    if(ev.rest) tok=pfx+ds+':0';
+    else if(kind==='melody'){
+      const p=ev.jp||ev.pitch||'0';
+      const ly=Array.isArray(ev.lyric)?'['+ev.lyric.join('/')+']':ev.lyric?'['+ev.lyric+']':'';
+      tok=pfx+ds+':'+p+ly;
+    } else if(ev.shape){
+      tok=pfx+ds+':x'+ev.shape.slice().sort((a,b)=>b-a).join('');
+    } else if(ev.strum){
+      const base=ev.arp?(ev.strum==='up'?'au':'a'):(ev.strum==='up'?'u':'v');
+      const ss=(ev.strings||[]).join('');
+      tok=pfx+ds+':'+base+ss+(ev.mute?'x':'');
+    } else if(ev.notes){
+      const apfx=ev.arp?(ev.arpDir==='up'?'au':'a'):'';
+      const ns=ev.notes.map(nt=>(nt.tie?'~':'')+nt.s+'f'+(nt.x?'x':nt.f)+(nt.tech||'')).join('+');
+      tok=pfx+ds+':'+apfx+ns;
+    }
+    cur.push(tok); acc+=Math.round(d*960);
+    if(acc>=beatTk){ beats.push(cur.join(' ')); cur=[]; acc=0; }
+  }
+  if(cur.length) beats.push(cur.join(' '));
+  return beats.join(' | ');
+}
+function chordsToShorthand(ch,bar){
+  if(typeof ch==='string') return ch;
+  if(!Array.isArray(ch)||!ch.length) return '';
+  return ch.map(c=>{
+    const p=parseDurFrac(String(c.pos??'0'))||0;
+    const bNum=Math.round(p*bar.unit*100)/100+1;
+    return bNum+':'+c.shape;
+  }).join(' ');
+}
+function expandPatternJS(expr){
+  expr=(expr||'').trim();
+  if(!expr.startsWith('@')) return {ok:true,str:expr};
+  const m=/^@([A-Za-z0-9_\-]+)(?:\[(.*)\])?$/.exec(expr);
+  if(!m) return {ok:false,err:'无法识别固定音型引用：'+expr};
+  const pats=DATA.source.patterns||{};
+  if(!(m[1] in pats)) return {ok:false,err:'未在 patterns 中定义 @'+m[1]};
+  let base=pats[m[1]];
+  if(!m[2]) return {ok:true,str:base};
+  const beats=base.split(/\|(?![^\[]*\])/).map(x=>x.trim());
+  for(const item of m[2].split(',')){
+    const s=item.trim(); if(!s) continue;
+    const eq=s.indexOf('='); if(eq<0) return {ok:false,err:'替换格式应为 拍号=内容：'+s};
+    const bi=parseInt(s.slice(0,eq).trim(),10)-1;
+    if(!(bi>=0&&bi<beats.length)) return {ok:false,err:'拍号超界：'+s};
+    beats[bi]=s.slice(eq+1).trim();
+  }
+  return {ok:true,str:beats.join(' | ')};
+}
+function inheritedShapeBefore(n){
+  let last=null;
+  for(const bn of BAR_NS_ALL){
+    if(bn>=n) break;
+    const b=BARS[bn];
+    if(b&&b.chords&&b.chords.length) last=b.chords[b.chords.length-1][2];
+  }
+  return last;
+}
+function compileBarEdits(n,chordsStr,voicesMap,status){
+  const bar=BARS[n], lenTk=Math.round(bar.len*960), beatTk=Math.round(960/bar.unit);
+  const capo0=P.capo||0;
+  // 1. 解析和弦
+  const chords=[]; const rawCh=(chordsStr||'').trim();
+  if(rawCh&&rawCh!=='-'){
+    let prevPos=-1;
+    for(const tok of rawCh.split(/\s+/)){
+      let pos=0, sh=tok;
+      if(tok.includes(':')){
+        const [bs,sn]=tok.split(':',2); const bn=parseFloat(bs);
+        if(!Number.isFinite(bn)||bn<1) return {ok:false,err:'和弦拍位格式有误：'+tok};
+        pos=(bn-1)/bar.unit; sh=sn.trim();
+      }
+      if(!SHAPES[sh]) return {ok:false,err:'和弦指型未定义：'+sh};
+      if(pos<=prevPos-1e-9||pos>=bar.len-1e-9) return {ok:false,err:'和弦位置不在小节内或未按顺序：'+tok};
+      chords.push([pos,SHAPES[sh].name,sh,true]); prevPos=pos;
+    }
+  }
+  const prevSh=inheritedShapeBefore(n);
+  const shown=[];
+  if(prevSh&&(!chords.length||chords[0][0]>1e-9)) shown.push([0,SHAPES[prevSh].name,prevSh,false]);
+  chords.forEach(c=>shown.push(c));
+  const shapeAt=pos=>{ let k=prevSh; for(const c of chords) if(pos>=c[0]-1e-9) k=c[2]; return k; };
+
+  // 2. 解析各声部
+  const evOut=[], dvOut=[];
+  for(const p of PARTS){
+    const rawStr=(voicesMap[p.id]||'').trim(); if(!rawStr) continue;
+    const exp=expandPatternJS(rawStr); if(!exp.ok) return exp;
+    const rawLayers=exp.str.split(/&&(?![^\[]*\])/).map(x=>x.trim()).filter(Boolean);
+    const isPoly=rawLayers.length>1;
+    for(let li=0;li<rawLayers.length;li++){
+      const lexp=expandPatternJS(rawLayers[li]); if(!lexp.ok) return lexp;
+      const segs=lexp.str.split(/\|(?![^\[]*\])/).map(x=>x.trim()).filter(Boolean);
+      const checkBeats=(segs.length===bar.beats&&Math.abs(bar.len-bar.beats/bar.unit)<1e-6);
+      let posTk=0, lastDur=null; const lastOn={};
+      for(let si=0;si<segs.length;si++){
+        let segTk=0;
+        const toks=segs[si].match(/[^\s\[]+(?:\[[^\]]*\])?/g)||[];
+        for(const origTok of toks){
+          let tok=origTok, tie=false, accent=false, mute=false;
+          if(tok.includes('?')||tok==='TODO_VOX') return {ok:false,err:p.id+' 含未替换占位符：'+origTok};
+          while(tok.length&&'~>!m'.includes(tok[0])){
+            if(tok[0]==='~') tie=true; else if(tok[0]==='>'||tok[0]==='!') accent=true; else if(tok[0]==='m'&&p.kind==='guitar') mute=true;
+            tok=tok.slice(1);
+          }
+          const bIdx=tok.indexOf('['), cIdx=tok.indexOf(':');
+          let dVal=null, body='';
+          if(cIdx!==-1&&(bIdx===-1||cIdx<bIdx)){
+            dVal=parseDurFrac(tok.slice(0,cIdx)); body=tok.slice(cIdx+1).trim();
+          } else if(lastDur!=null){
+            dVal=lastDur; body=tok.trim();
+          } else return {ok:false,err:p.id+' 缺少时值冒号：'+origTok};
+          if(dVal==null||dVal<=0) return {ok:false,err:p.id+' 无法识别时值：'+origTok};
+          lastDur=dVal;
+          const dTk=Math.round(dVal*960), pos=posTk/960, vel=accent?1.0:0.8;
+          const dv={part:p.id,o:pos,d:dVal,k:'rest'}; if(isPoly) dv.layer=li;
+          if(accent) dv.accent=true; if(mute) dv.mute=true; if(tie) dv.tie=true;
+
+          if(p.kind==='melody'){
+            let ly=null;
+            if(body.includes('[')&&body.endsWith(']')){
+              const ii=body.indexOf('['), rawL=body.slice(ii+1,-1); body=body.slice(0,ii).trim();
+              if(rawL.includes('/')) ly=rawL.split('/'); else if(rawL) ly=[rawL];
+            }
+            if(['0','r','rest','-'].includes(body)){ dv.k='rest'; }
+            else {
+              const midi=jpMidiJS(body)??pitchMidiJS(body);
+              if(midi==null||midi<36||midi>96) return {ok:false,err:p.id+' 无法识别简谱音高：'+origTok};
+              dv.k=jpMidiJS(body)!=null?'jp':'pitch'; dv.lab=body; if(ly) dv.ly=ly;
+              if(tie){
+                const prev=lastOn.m; if(prev&&prev.midi===midi&&Math.abs(prev.end-pos)<1e-6){ prev.ev.d+=dVal; prev.end+=dVal; }
+                else { const e={part:p.id,o:pos,d:dVal,t:'m',midi,v:vel,lab:body}; if(ly) e.ly=ly; evOut.push(e); lastOn.m={ev:e,midi,end:pos+dVal}; }
+              } else {
+                const e={part:p.id,o:pos,d:dVal,t:'m',midi,v:vel,lab:body}; if(ly) e.ly=ly;
+                evOut.push(e); lastOn.m={ev:e,midi,end:pos+dVal};
+              }
+            }
+          } else {
+            const mArp=/^(?:arp|a)([duv^])?([1-6]*)([xX])?$/i.exec(body);
+            const mStr=/^(down|up|[duv^])([1-6]*)([xX])?$/i.exec(body);
+            const mSh=/^[xX]([1-6]+)$/.exec(body);
+            if(['0','r','rest','-'].includes(body)){ dv.k='rest'; }
+            else if(mArp||mStr){
+              const isArp=!!mArp, m=mArp||mStr;
+              const dch=(m[1]||'d').toLowerCase(), dir=(dch==='u'||dch==='^'||dch==='up')?'up':'down';
+              const isM=mute||!!m[3], sk=shapeAt(pos);
+              if(!sk) return {ok:false,err:p.id+' 扫弦/琶音时没有生效和弦：'+origTok};
+              const fr=SHAPES[sk].frets;
+              let ss=m[2]?[...m[2]].map(Number):[6,5,4,3,2,1].filter(s=>fr[String(s)]!=='x'&&fr[String(s)]!=null);
+              ss.sort((a,b)=>dir==='down'?b-a:a-b);
+              dv.k='strum'; dv.dir=dir[0]; dv.strings=ss; dv.frets={};
+              if(isArp) dv.arp=true; if(isM) dv.mute=true;
+              ss.forEach((s,idx)=>{
+                const fv=fr[String(s)]; dv.frets[String(s)]=fv==='x'?null:fv;
+                const f=typeof fv==='number'?fv:0;
+                const e={part:p.id,o:pos,d:dVal,t:isM?'x':'n',s,f,midi:TUNING_MIDI[String(s)]+f+capo0,v:vel*(dir==='up'?.9:1),sd:idx,dir:dir[0]};
+                if(isArp) e.arp=1;
+                evOut.push(e); lastOn[s]={ev:e,midi:e.midi,end:pos+dVal};
+              });
+            } else if(mSh){
+              const sk=shapeAt(pos); if(!sk) return {ok:false,err:p.id+' 指型拨弦时没有生效和弦：'+origTok};
+              const fr=SHAPES[sk].frets, ss=[...new Set([...mSh[1]].map(Number))].sort((a,b)=>a-b);
+              dv.k='shape'; dv.strings=ss; dv.frets={};
+              for(const s of ss){
+                const fv=fr[String(s)]; if(fv==='x'||fv==null) return {ok:false,err:`和弦 ${SHAPES[sk].name} 的 ${s} 弦标为不弹`};
+                dv.frets[String(s)]=fv;
+                const midi=TUNING_MIDI[String(s)]+fv+capo0;
+                if(tie&&lastOn[s]&&lastOn[s].midi===midi&&Math.abs(lastOn[s].end-pos)<1e-6){
+                  lastOn[s].ev.d+=dVal; lastOn[s].end+=dVal;
+                } else {
+                  const e={part:p.id,o:pos,d:dVal,t:'n',s,f:fv,midi,v:vel,c:1};
+                  evOut.push(e); lastOn[s]={ev:e,midi,end:pos+dVal};
+                }
+              }
+            } else {
+              let noteArp=false, arpDir='down';
+              const mNA=/^(?:arp|a)([duv^])?(?=[~]?[1-6][fF:])/i.exec(body);
+              if(mNA){
+                noteArp=true;
+                const dch=(mNA[1]||'d').toLowerCase();
+                if(dch==='u'||dch==='^') arpDir='up';
+                body=body.slice(mNA[0].length);
+              }
+              dv.k='notes'; dv.notes=[];
+              if(noteArp){ dv.arp=true; if(arpDir==='up') dv.arpDir='up'; }
+              const parsedNts=[];
+              for(let it of body.split('+')){
+                it=it.trim(); let nTie=tie;
+                if(it.startsWith('~')){ nTie=true; it=it.slice(1); }
+                if(it.endsWith('~')){ nTie=true; it=it.slice(0,-1); }
+                const mn=/^([1-6])[fF:](\d+|x|X)(sl|harm|[hpsbvn])?$/.exec(it);
+                if(!mn) return {ok:false,err:p.id+' 无法识别吉他音符：'+origTok};
+                const s=+mn[1], isX=mn[2].toLowerCase()==='x', f=isX?0:+mn[2];
+                const rawT=mn[3]||null, tech=rawT==='sl'?'s':rawT==='n'?'harm':rawT;
+                const nt={s}; if(isX) nt.x=true; else nt.f=f; if(tech) nt.tech=tech; if(nTie) nt.tie=true;
+                dv.notes.push(nt);
+                parsedNts.push({s,isX,f,tech,nTie});
+              }
+              const arpOrd={};
+              if(noteArp){
+                const ss=[...new Set(parsedNts.map(x=>x.s))].sort((a,b)=>arpDir==='up'?a-b:b-a);
+                ss.forEach((sv,i)=>{ arpOrd[sv]=i; });
+              }
+              for(const {s,isX,f,tech,nTie} of parsedNts){
+                const midi=TUNING_MIDI[String(s)]+f+capo0;
+                if(nTie&&lastOn[s]&&lastOn[s].midi===midi&&Math.abs(lastOn[s].end-pos)<1e-6){
+                  lastOn[s].ev.d+=dVal; lastOn[s].end+=dVal;
+                } else {
+                  const e={part:p.id,o:pos,d:dVal,t:isX?'x':'n',s,f,midi,v:vel};
+                  if(tech) e.tech=tech;
+                  if(noteArp && arpOrd[s]!=null){ e.sd=arpOrd[s]; e.arp=1; }
+                  evOut.push(e); lastOn[s]={ev:e,midi,end:pos+dVal};
+                }
+              }
+            }
+          }
+          dvOut.push(dv); segTk+=dTk; posTk+=dTk;
+        }
+        if(checkBeats&&Math.abs(segTk-beatTk)>2) return {ok:false,err:`${p.id} 第${si+1}拍时值不符（需等于 1 拍）`};
+      }
+      if(Math.abs(posTk-lenTk)>2) return {ok:false,err:`${p.id}${isPoly?' 第'+(li+1)+'层':''} 总时值不符（应为小节长度 ${bar.time}）`};
+    }
+  }
+  evOut.sort((a,b)=>(a.o-b.o)||((a.sd||0)-(b.sd||0)));
+  return {ok:true,ev:evOut,dv:dvOut,chords:shown,status};
+}
+let editOpen=false, editBarN=FIRST_BAR_N, SAVED_EDITS={};
+try{ SAVED_EDITS=JSON.parse(localStorage.getItem(EDIT_KEY)||'{}')||{}; }catch(e){}
+function saveEditsStore(){ try{ localStorage.setItem(EDIT_KEY,JSON.stringify(SAVED_EDITS)); }catch(e){} }
+function editMsg(msg,bad){ $('editMsg').textContent=msg||''; $('editMsg').classList.toggle('bad',!!bad); }
+function srcBarObj(n){ return (DATA.source.bars||[]).find(b=>b.n===n); }
+function loadEditorBar(n){
+  if(!BARS[n]) return;
+  editBarN=n;
+  $('editTitle').textContent=t('editTitle',{n});
+  const sb=srcBarObj(n)||{}, pb=BARS[n];
+  $('editStatus').value=pb.status||'draft';
+  const grid=$('editGrid'); grid.textContent='';
+  const addRow=(label,id,val,isTa)=>{
+    const lb=document.createElement('label'); lb.setAttribute('for',id); lb.textContent=label;
+    const inp=document.createElement(isTa?'textarea':'input'); inp.id=id; inp.spellcheck=false;
+    if(!isTa) inp.type='text';
+    inp.value=val; grid.appendChild(lb); grid.appendChild(inp);
+  };
+  addRow(t('editChords'),'edChords',chordsToShorthand(sb.chords,pb),false);
+  PARTS.forEach(p=>{
+    const v=(sb.voices||{})[p.id];
+    addRow(p.name+' ('+p.id+')','edV_'+p.id,evListToShorthand(v,p.kind,pb),true);
+  });
+  $('editPrev').disabled=BAR_NS_ALL.indexOf(n)<=0;
+  $('editNext').disabled=BAR_NS_ALL.indexOf(n)>=BAR_NS_ALL.length-1;
+  editMsg('');
+}
+function applyEditorBar(andPlay){
+  const n=editBarN, chordsStr=$('edChords').value, status=$('editStatus').value, vmap={};
+  PARTS.forEach(p=>{ const el=$('edV_'+p.id); if(el) vmap[p.id]=el.value; });
+  const r=compileBarEdits(n,chordsStr,vmap,status);
+  if(!r.ok){ editMsg(r.err,true); return false; }
+  BARS[n].ev=r.ev; BARS[n].dv=r.dv; BARS[n].chords=r.chords; BARS[n].status=r.status;
+  const sb=srcBarObj(n);
+  if(sb){ sb.chords=chordsStr.trim(); sb.status=status; sb.voices=sb.voices||{}; PARTS.forEach(p=>{ sb.voices[p.id]=vmap[p.id].trim(); }); }
+  SAVED_EDITS[n]={chords:chordsStr.trim(),status,voices:vmap}; saveEditsStore();
+  forceLayout(); renderIssues(); editMsg(t('editSaved'),false);
+  if(andPlay){
+    const idx=SEQ.findIndex(s=>s.bar===n);
+    if(idx>=0){ $('selA').value=idx; $('selB').value=idx; readSel(); setLoop(true); setUseSel(true);
+      if(st.playing) seek(SEQ[idx].t); else { st.pos=SEQ[idx].t; play(); } }
+  }
+  return true;
+}
+function restoreSavedEdits(){
+  for(const k of Object.keys(SAVED_EDITS)){
+    const n=+k, ed=SAVED_EDITS[k]; if(!BARS[n]||!ed) continue;
+    const r=compileBarEdits(n,ed.chords,ed.voices||{},ed.status||BARS[n].status);
+    if(r.ok){
+      BARS[n].ev=r.ev; BARS[n].dv=r.dv; BARS[n].chords=r.chords; BARS[n].status=r.status;
+      const sb=srcBarObj(n);
+      if(sb){ sb.chords=ed.chords; sb.status=ed.status; sb.voices=sb.voices||{}; Object.assign(sb.voices,ed.voices||{}); }
+    }
+  }
+}
+restoreSavedEdits();
+function setEditOpen(on){
+  editOpen=!!on; $('editPanel').hidden=!editOpen; $('editToggle').setAttribute('aria-pressed',String(editOpen));
+  if(editOpen) loadEditorBar(curBar!=null?curBar:FIRST_BAR_N);
+}
+$('editToggle').addEventListener('click',()=>setEditOpen(!editOpen));
+$('editPrev').addEventListener('click',()=>{ const i=BAR_NS_ALL.indexOf(editBarN); if(i>0){ loadEditorBar(BAR_NS_ALL[i-1]); seekBar(BAR_NS_ALL[i-1]); } });
+$('editNext').addEventListener('click',()=>{ const i=BAR_NS_ALL.indexOf(editBarN); if(i>=0&&i<BAR_NS_ALL.length-1){ loadEditorBar(BAR_NS_ALL[i+1]); seekBar(BAR_NS_ALL[i+1]); } });
+$('editApply').addEventListener('click',()=>applyEditorBar(false));
+$('editPlay').addEventListener('click',()=>applyEditorBar(true));
+$('editRevert').addEventListener('click',()=>{
+  const n=editBarN;
+  if(ORIG_PLAY_BARS[n]) BARS[n]=JSON.parse(JSON.stringify(ORIG_PLAY_BARS[n]));
+  const idx=(DATA.source.bars||[]).findIndex(b=>b.n===n);
+  if(idx>=0&&ORIG_SRC_BARS[n]) DATA.source.bars[idx]=JSON.parse(JSON.stringify(ORIG_SRC_BARS[n]));
+  delete SAVED_EDITS[n]; saveEditsStore(); loadEditorBar(n); forceLayout(); renderIssues(); editMsg(t('editReverted'),false);
+});
+$('editResetAll').addEventListener('click',e=>sure(e.currentTarget,()=>{
+  Object.keys(ORIG_PLAY_BARS).forEach(n=>{ BARS[n]=JSON.parse(JSON.stringify(ORIG_PLAY_BARS[n])); });
+  DATA.source.bars=BAR_NS_ALL.map(n=>JSON.parse(JSON.stringify(ORIG_SRC_BARS[n])));
+  SAVED_EDITS={}; saveEditsStore(); loadEditorBar(editBarN); forceLayout(); renderIssues(); editMsg(t('editResetDone'),false);
+}));
+$('editExport').addEventListener('click',()=>$('dl').click());
+
 /* ---------------- 切换界面语言 ---------------- */
 for(const k in I18N){ const o=document.createElement('option'); o.value=k; o.textContent=I18N[k].name; $('lang').appendChild(o); }
 function setLang(l){
@@ -1111,12 +1701,14 @@ function setLang(l){
   $('origNote').textContent=t(origNoteKey());
   $('play').textContent=t(st.playing?'pause':'play');
   renderHead(); buildCapoOpts(); buildGtOpts(); showKey(); showRate(); buildSelOpts(); labelChips(); renderIssues(); renderLyr();
+  if(editOpen) loadEditorBar(editBarN);
+  if(activePane==='split'&&OROWS.length) renderSplitOrig(splitRowIdx);
   $('ordMsg').textContent=''; renderOrder(); markMore();
   lyNowK=null; forceLayout(); savePref();
 }
 $('lang').addEventListener('change',e=>setLang(e.target.value));
 // 供自动化测试读取内部状态
-window.__player={st,get SEQ(){return SEQ;},get TOTAL(){return TOTAL;},BARS,live,play,pause,stop,restart,seek,setRate,setCapo,setUseSel,stepBar,curPos,OROWS,setLang,LYP,get LY(){return LY;},get SHIFT(){return SHIFT;},get ctx(){return ctx;}};
+window.__player={st,get SEQ(){return SEQ;},get TOTAL(){return TOTAL;},BARS,live,play,pause,stop,restart,seek,setRate,setCapo,setUseSel,stepBar,curPos,OROWS,setLang,LYP,get LY(){return LY;},get SHIFT(){return SHIFT;},get ctx(){return ctx;},switchPane,setEditOpen,loadEditorBar,applyEditorBar,testAudio};
 setLang(LANG);
 </script>
 </body>

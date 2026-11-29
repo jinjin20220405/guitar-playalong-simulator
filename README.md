@@ -1,4 +1,4 @@
-# Guitar Play-along Simulator (Agent Skill) 2.3
+# Guitar Play-along Simulator (Agent Skill) 2.4
 
 **Turn a guitar score into a web page you can practise along with.**
 Give an AI agent an image or PDF of a guitar score (six-line tablature + numbered notation / jianpu). This skill walks it through transcribing the score bar by bar into project data, then a script builds a single self-contained HTML file: the accompaniment and the melody sound together while a cursor follows the beat.
@@ -6,6 +6,24 @@ Give an AI agent an image or PDF of a guitar score (six-line tablature + numbere
 [简体中文说明](README.zh-CN.md)
 
 ![A generated player](docs/player.jpg)
+
+## New in 2.4
+
+- **Split View (side-by-side sync)**: a new **Split View** tab pins the current original score strip (with highlight box, beat cursor, and row prev/next buttons) directly above the redrawn tablature so you can proofread without switching tabs.
+- **In-page quick proofreading & live audition**: toggle **Edit & Proof** to edit any bar's chords, TAB, or jianpu shorthand right in the browser, validate & re-render live, loop-audition that bar, persist edits locally, and export an updated `score.json` that preserves all shorthand and `patterns`.
+- **Technique synthesis, arpeggios & fingerstyle polyphony**:
+  - Synthesized playback for hammer-ons (`h`), pull-offs (`p`), slides (`s`), bends (`b`), vibrato (`v`), natural harmonics (`harm`/`n`), and wavy-line arpeggios (`4:a`, `4:au`), plus natural note-tail damping and an audio unlock/test button.
+  - Multi-layer polyphonic TAB (`&&`) for solo fingerstyle pieces where bass and melody move in independent rhythms on one guitar.
+- **Better `prep`, input formats & octave checks**:
+  - `prep` and `staves` directly accept **PDF** (via `pdftoppm`) and **JPG/WEBP** (via `sips`), detect half-note short stems, dots and stemless whole notes, and keep sharp native resolution when staff spacing is already ideal.
+  - `check` adds repeated-phrase octave-drift detection and extreme-range outlier warnings.
+- **Modular codebase & P0 fixes**: split `gsh.py` into `gsh_core.py`, `gsh_shorthand.py`, `gsh_compiler.py`, and `gsh_vision.py` (standard library only, CLI unchanged); fixed shape-tie merging, `8:vx` muted strums, omitted-duration inheritance, preserving shorthand in exported `DATA.source`, per-beat check continuation, and bar-0 pickup header info.
+- **2.4.1**:
+  - **Explicit-fret arpeggios** without chord diagrams for fingerstyle TAB (`8:a6f1+4f3+3f2`, `8:au3f2+2f0`), with left-side wavy lines and full in-page editor round-trip support.
+  - **Bidirectional same-string legato slides (`s`)** (auto-detecting up `/` vs. down `\` from the adjacent previous note on the same string, skipping pluck transient with smooth crossfade) and centered `H`/`P` legato arcs.
+- **2.4.2**:
+  - **Zero vertical overlap in original-score row slicing**: `detect_all_bars()` now finds the widest blank horizontal gutter between adjacent systems (`_find_row_gutter`) so consecutive rows share a single clean cut line without slicing through tall beams, trims trailing page whitespace/footers on the last row (`_trim_last_row_bottom`), and `player.html` sets vertical crop padding `My = 0` (`Mx = 6`).
+  - **71 automated tests** covering all new features and regressions.
 
 ## New in 2.3
 
@@ -99,7 +117,7 @@ The agent first says how it will work and what it cannot do. For a long score it
 
 - For guitar scores with tablature + jianpu (tablature alone also works); staff notation only is not supported
 - Reading is done by the agent looking at the image and is not guaranteed; check every bar, especially on low-resolution scans; octave dots and fret numbers are the most common misreadings
-- Guitar techniques (slides, hammer-ons, pull-offs, bends) are recorded but not played; strums do not model force; accelerando, ritardando and fermatas are not played
+- Guitar techniques (`h`/`p`/`s`/`b`/`v`/`harm`) and arpeggios (`a`/`au`) use synthesized approximations and differ from a real instrument; strums do not model force; accelerando, ritardando and fermatas are not played
 - D.S., Coda and similar jumps must be written as a play order in the data
 - The interface texts in the eight non-Chinese languages were translated by AI and have not been checked by native speakers; doubts, assumptions and other data are shown in the language they were written in
 
@@ -109,10 +127,10 @@ The agent first says how it will work and what it cannot do. For a long score it
 |---|---|
 | `guitar-playalong-simulator/SKILL.md` | Instructions for the agent: principles, workflow, reporting |
 | `guitar-playalong-simulator/references/` | Data format and reading rules |
-| `guitar-playalong-simulator/scripts/gsh.py` | One-step `prep`, validate, build, pitch cross-check, expand shorthand, crop, shrink, straighten scans, find staves and crop each guitar separately |
+| `guitar-playalong-simulator/scripts/` | `gsh.py` CLI entrypoint and modular core (`gsh_core.py`, `gsh_shorthand.py`, `gsh_compiler.py`, `gsh_vision.py`) |
 | `guitar-playalong-simulator/template/` | Player template and the nine-language text table |
 | `guitar-playalong-simulator/examples/` | A self-made test score and the player built from it (open it in a browser) |
-| `guitar-playalong-simulator/tests/` | Automated tests |
+| `guitar-playalong-simulator/tests/` | Automated tests (71 cases) |
 
 ## About the scores you use
 

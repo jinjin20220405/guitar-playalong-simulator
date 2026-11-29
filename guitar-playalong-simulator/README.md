@@ -1,14 +1,14 @@
-# guitar-playalong-simulator 技能文件夹（v2.3.1）
+# guitar-playalong-simulator 技能文件夹（v2.4.2）
 
 把吉他谱转成可以离线打开的网页跟弹播放器。给 AI 看的说明在 `SKILL.md`，识谱规则在 `references/transcription.md`，数据格式与简写语法在 `references/format.md`。
 
 ## 常用命令
 
-只需要 `python3`（标准库，Windows / Linux / macOS 通用），不用安装任何第三方库。在本文件夹里：
+只需要 `python3`（3.8+ 标准库，Windows / Linux / macOS 通用），不用安装任何第三方库。`prep` 可直接传入 PDF（本机有 `pdftoppm` 时自动按页转 PNG）、PNG 或 JPG。在本文件夹里：
 
 ```bash
-# 1. 一键预处理原谱图片（自动生成 _4000.png、带小节号和弦号标尺的分行裁图、六线谱预提取与 draft.score.json）
-python3 scripts/gsh.py prep 原谱.png -o 曲名_转录/ --time 4/4
+# 1. 一键预处理原谱（支持 PDF / PNG / JPG，自动生成 _4000.png、带小节号和弦号标尺的分行裁图与 draft.score.json）
+python3 scripts/gsh.py prep 原谱.pdf -o 曲名_转录/ --time 4/4
 
 # 2. 检查 score.json（支持简写与完整格式，自动逐拍校验时值、指型冲突、占位符与大跳）
 python3 scripts/gsh.py check examples/selftest.score.json
@@ -42,6 +42,9 @@ python3 scripts/gsh.py deskew 原页.png -o 正_p1.png
 - 段落按钮：数据里写了 `sections` 的，顶部会出现段落按钮，点一下就选中这一段并循环；“全曲”取消选段。
 - 重复的小节按“第 n 小节（第 p 遍）”区分，选段不会混淆。点谱面上任一小节，从那里开始播放。
 - “原谱”页：按小节坐标把原谱逐行切开，宽屏自动分栏、一屏放完；当前小节标黄，竖线随拍子移动。“一屏显示”关掉后改为单栏放大，播放时自动滚动。
+- “对照”页：同屏上下对照，上方固定显示当前行原谱裁条与光标，下方同步显示重画谱面，支持上一行/下一行快速翻阅。
+- “校对编辑”抽屉：点击顶部“校对编辑”可直接在浏览器内修改任意小节的和弦、六线谱或简谱简写，实时重绘并循环试听该小节；修改暂存在本机浏览器，支持恢复单小节、重置全部，并一键导出保留原始简写与 `patterns` 的修订版 `score.json`。
+- 技巧与琶音发声：支持击弦(`h`)、勾弦(`p`)、滑音(`s`)、推弦(`b`)、揉弦(`v`)、自然泛音(`harm`)及波浪线琶音(`a`)的合成近似发声，并在“更多控制”中提供“解锁并试音”按钮。
 - 变调夹：可另选品位，伴奏和旋律一起移调，旁边显示实际发音的调。
 - 每个声部可以单独静音、独奏、调音量。
 - 界面语言：右上角选择，共九种。

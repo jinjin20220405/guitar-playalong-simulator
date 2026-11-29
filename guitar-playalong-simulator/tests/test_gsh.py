@@ -607,5 +607,206 @@ class PrepFixes(unittest.TestCase):
         self.assertEqual(len(draft["bars"]), 2)
 
 
+class V24Upgrades(unittest.TestCase):
+    """v2.4.0 回归与新特性测试：P0 修复、琶音/技巧、复调分层、重复乐句八度核查。"""
+
+    def base_short(self, bars, **extra):
+        s = {
+            "format": "guitar-score",
+            "version": 1,
+            "meta": {"title": "v24测试"},
+            "key": "C",
+            "capo": 0,
+            "tempo": [{"bar": 1, "bpm": 80}],
+            "parts": [
+                {"id": "g1", "name": "吉他", "kind": "guitar"},
+                {"id": "vox", "name": "唱", "kind": "melody"},
+            ],
+            "shapes": {"G": "320003", "C": "x32010"},
+            "bars": bars,
+        }
+        s.update(extra)
+        return s
+
+    def test_shape_tie_merges_duration(self):
+        s = self.base_short([
+            {"n": 1, "time": "4/4", "chords": "1:G", "voices": {"g1": "4:x2 ~4:x2 2:0", "vox": "1:0"}}
+        ])
+        payload, rep = gsh.compile_score(s)
+        self.assertEqual(rep.errors, [])
+        evs = [e for e in payload["bars"][1]["ev"] if e["part"] == "g1"]
+        self.assertEqual(len(evs), 1)
+        self.assertAlmostEqual(evs[0]["d"], 0.5)
+        dvs = [e for e in payload["bars"][1]["dv"] if e["part"] == "g1"]
+        self.assertTrue(dvs[1].get("tie"))
+
+    def test_mute_strum_vx_and_prefix_m(self):
+        s = self.base_short([
+            {"n": 1, "time": "4/4", "chords": "1:G", "voices": {"g1": "8:vx 8:v4321x m8:u 8:v 2:0", "vox": "1:0"}}
+        ])
+        payload, rep = gsh.compile_score(s)
+        self.assertEqual(rep.errors, [])
+        ev = [e for e in payload["bars"][1]["ev"] if e["part"] == "g1"]
+        self.assertTrue(all(e["t"] == "x" for e in ev if e["o"] < 0.375))
+        self.assertTrue(all(e["t"] == "n" for e in ev if abs(e["o"] - 0.375) < 1e-6))
+
+    def test_omitted_duration_inheritance(self):
+        s = self.base_short([
+            {
+                "n": 1, "time": "4/4", "chords": "1:G",
+                "voices": {"g1": "4:x6 x3 x2 x1", "vox": "4:1[你] 2[好] 3[吗] 5[啊]"},
+            }
+        ])
+        payload, rep = gsh.compile_score(s)
+        self.assertEqual(rep.errors, [])
+        self.assertEqual(len([e for e in payload["bars"][1]["ev"] if e["part"] == "g1"]), 4)
+        self.assertEqual([e["lab"] for e in payload["bars"][1]["ev"] if e["part"] == "vox"], ["1", "2", "3", "5"])
+
+    def test_compile_and_build_preserve_shorthand_source(self):
+        s = self.base_short(
+            [{"n": 1, "time": "4/4", "chords": "1:G", "voices": {"g1": "@p1", "vox": "1:0"}}],
+            patterns={"p1": "4:x6 4:x3 4:x2 4:x1"},
+        )
+        orig = copy.deepcopy(s)
+        payload, rep = gsh.compile_score(s)
+        self.assertEqual(rep.errors, [])
+        self.assertEqual(s, orig)
+        with tempfile.TemporaryDirectory() as d:
+            sp = Path(d) / "short.score.json"
+            hp = Path(d) / "short.html"
+            sp.write_text(json.dumps(s, ensure_ascii=False), encoding="utf-8")
+            rc = gsh.main(["build", str(sp), "-o", str(hp)])
+            self.assertEqual(rc, 0)
+            html = hp.read_text(encoding="utf-8")
+            start = html.index("const DATA=") + len("const DATA=")
+            end = html.index(";\nconst P=DATA.play")
+            blob = json.loads(html[start:end])
+            self.assertEqual(blob["source"]["patterns"], {"p1": "4:x6 4:x3 4:x2 4:x1"})
+            self.assertEqual(blob["source"]["bars"][0]["voices"]["g1"], "@p1")
+
+    def test_beat_check_not_silenced_by_prior_bar_error(self):
+        s = self.base_short([
+            {"n": 1, "time": "4/4", "chords": "1:?", "voices": {"g1": "1:0", "vox": "1:0"}},
+            {"n": 2, "chords": "1:G", "voices": {"g1": "4:x6 | 8:x3 | 4:x2 | 4:x1", "vox": "1:0"}},
+        ])
+        payload, rep = gsh.compile_score(s)
+        self.assertIsNone(payload)
+        self.assertTrue(any("第2小节" in e and "第2拍" in e for e in rep.errors), rep.errors)
+
+    def test_arpeggio_and_techniques_compiled(self):
+        s = self.base_short([
+            {
+                "n": 1, "time": "4/4", "chords": "1:C",
+                "voices": {"g1": "4:a54321 8:1f5s 8:1f7h 8:1f5p 8:1f12n 4:au4321", "vox": "1:0"},
+            }
+        ])
+        payload, rep = gsh.compile_score(s)
+        self.assertEqual(rep.errors, [])
+        evs = [e for e in payload["bars"][1]["ev"] if e["part"] == "g1"]
+        self.assertTrue(any(e.get("arp") == 1 and e.get("dir") == "d" for e in evs))
+        self.assertTrue(any(e.get("arp") == 1 and e.get("dir") == "u" for e in evs))
+        techs = {e.get("tech") for e in evs if e.get("tech")}
+        self.assertEqual(techs, {"s", "h", "p", "harm"})
+
+    def test_polyphonic_guitar_layers(self):
+        s = self.base_short([
+            {
+                "n": 1, "time": "4/4", "chords": "1:G",
+                "voices": {
+                    "g1": "2:6f3 2:6f0 && 8:1f3 8:2f0 8:1f2 8:2f0 | 8:1f0 8:2f3 8:1f0 8:2f0",
+                    "vox": "1:0",
+                },
+            }
+        ])
+        payload, rep = gsh.compile_score(s)
+        self.assertEqual(rep.errors, [])
+        evs = [e for e in payload["bars"][1]["ev"] if e["part"] == "g1"]
+        self.assertEqual(len(evs), 10)  # 2 低音 + 8 高音
+        layers = {e.get("layer") for e in payload["bars"][1]["dv"] if e["part"] == "g1"}
+        self.assertEqual(layers, {0, 1})
+
+    def test_repeat_jump_tie_warning(self):
+        s = self.base_short([
+            {"n": 1, "time": "4/4", "chords": "1:G", "voices": {"g1": "1:0", "vox": "2:0 2:1"}},
+            {"n": 2, "repeatStart": True, "voices": {"g1": "1:0", "vox": "~4:1 4:2 4:3 4:5"}},
+            {"n": 3, "repeatEnd": 2, "voices": {"g1": "1:0", "vox": "1:5"}},
+        ])
+        payload, rep = gsh.compile_score(s)
+        self.assertIsNotNone(payload)
+        self.assertTrue(any("跨小节延音" in w and "第3小节" in w for w in rep.warnings), rep.warnings)
+
+    def test_octave_audit_phrase_drift_and_outlier(self):
+        s = self.base_short([
+            {"n": 1, "time": "4/4", "voices": {"g1": "1:0", "vox": "4:1 4:2 4:3 4:5"}},
+            {"n": 2, "voices": {"g1": "1:0", "vox": "4:1, 4:2, 4:3, 4:5,"}},
+            {"n": 3, "voices": {"g1": "1:0", "vox": "4:3 4:2 4:1 4:5,,"}},
+        ])
+        payload, rep = gsh.compile_score(s)
+        self.assertEqual(rep.errors, [])
+        audit = payload["octaveAudit"]
+        self.assertTrue(any("重复乐句八度漂移" in x for x in audit), audit)
+        self.assertTrue(any("音域离群预警" in x for x in audit), audit)
+
+    def test_notes_arpeggio_without_chord(self):
+        s = self.base_short([
+            {
+                "n": 1, "time": "4/4", "chords": "",
+                "voices": {"g1": "4:a6f1+4f3+3f2 4:au3f2+2f0 4:2f1 4:2f3s", "vox": "1:0"},
+            }
+        ])
+        payload, rep = gsh.compile_score(s)
+        self.assertEqual(rep.errors, [])
+        evs = [e for e in payload["bars"][1]["ev"] if e["part"] == "g1"]
+        b1 = [e for e in evs if e["o"] == 0]
+        self.assertEqual([(e["s"], e.get("sd"), e.get("arp")) for e in b1], [(6, 0, 1), (4, 1, 1), (3, 2, 1)])
+        b2 = [e for e in evs if abs(e["o"] - 0.25) < 1e-6]
+        self.assertEqual([(e["s"], e.get("sd"), e.get("arp")) for e in b2], [(2, 0, 1), (3, 1, 1)])
+        dvs = [d for d in payload["bars"][1]["dv"] if d["part"] == "g1"]
+        self.assertTrue(dvs[0].get("arp"))
+        self.assertEqual(dvs[1].get("arpDir"), "up")
+
+    def test_detect_bars_no_vertical_overlap_across_beams(self):
+        import gsh_vision as gv
+        # 构造两行六线谱，第一行底部有延伸至 +2.7*sp 的符杠，验证切分线落在空白缝隙且无纵向重叠
+        w, h = 900, 620
+        rows = [bytearray([255] * w) for _ in range(h)]
+        sp = 20
+        for top in (100, 340):
+            for k in range(6):
+                y = top + k * sp
+                for x in range(80, 820):
+                    rows[y][x] = 0
+            for bx in (80, 450, 820):
+                for y in range(top, top + 5 * sp + 1):
+                    rows[y][bx] = 0
+            # 画符干与双符杠（延伸到 bottom + 2.7*sp = top + 154）
+            bot = top + 5 * sp
+            for sx in (150, 220, 300, 520, 600, 700):
+                for y in range(bot + 4, bot + 54):
+                    rows[y][sx] = 0
+            for y in range(bot + 46, bot + 54):
+                for x in range(150, 301):
+                    rows[y][x] = 0
+                for x in range(520, 701):
+                    rows[y][x] = 0
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td) / "beams.png"
+            gv.write_png_gray(str(p), w, rows)
+            iw, ih, systems = gv.find_staves(str(p), keep_meta=True)
+            _, _, rgray = gv.read_png_gray(str(p))
+            bars = gv.detect_all_bars(iw, ih, rgray, systems)
+        self.assertEqual(len(bars), 4)
+        r1_y1 = bars[0]["box"][1] + bars[0]["box"][3]
+        r2_y0 = bars[2]["box"][1]
+        self.assertLessEqual(r1_y1, r2_y0)          # 相邻两行零重叠
+        self.assertGreaterEqual(r1_y1, 200 + 54)    # 第一行底部符杠完整保留
+        self.assertLessEqual(r2_y0, 340 - 10)       # 第二行顶部留白保留
+        # 窄空白缝（<4px）边界不应抛 ValueError
+        narrow = [bytearray([0] * 100) for _ in range(30)]
+        narrow[14] = bytearray([255] * 100)
+        narrow[15] = bytearray([255] * 100)
+        self.assertIn(gv._find_row_gutter(narrow, 0, 100, 5, 25, 15), (14, 15))
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=1)
